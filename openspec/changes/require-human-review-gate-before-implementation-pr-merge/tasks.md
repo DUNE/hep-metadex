@@ -33,9 +33,9 @@
 
 ## 3. Agent surface and glossary (code zone)
 
-- [ ] 3.1 Add the sixth bullet to `AGENTS.md` per design D8 — *The agent never merges an implementation PR on a task-list step's authority: it presents the PR — link, checks status, change summary — and waits for explicit merge-time approval; enforced by the openspec-git-discipline skill.* (spec: Human review gate surfaces, scenario "An agent session sees the gate without the skill")
+- [x] 3.1 Add the sixth bullet to `AGENTS.md` per design D8 — *The agent never merges an implementation PR on a task-list step's authority: it presents the PR — link, checks status, change summary — and waits for explicit merge-time approval; enforced by the openspec-git-discipline skill.* (spec: Human review gate surfaces, scenario "An agent session sees the gate without the skill") — *apply note: appended after the issue-branch bullet, mirroring its "enforced by the openspec-git-discipline skill" closing*
 - [ ] 3.2 Add the **Human review gate** row to `glossary/technical.md` per design D9 — new row only, no edits to existing content; definition per the settled term, with the use-when and avoid columns scoping it against the **Kit release gate**, the **Kit reminder**, and the lifecycle's merge-gate labels in `docs/usage.md`
-- [ ] 3.3 Commit as `docs(agents): point agent sessions at the human review gate (#57)`
+- [x] 3.3 Commit as `docs(agents): point agent sessions at the human review gate (#57)` — *apply note: the commit carries AGENTS.md plus this change's zone-neutral `tasks.md` checkbox updates*
 - [ ] 3.4 Commit as `docs(glossary): define the human review gate term (#57)`
 
 ## 4. Kit release 1.2.0 (code zone)
