@@ -9,9 +9,11 @@ target begins with ``../``) by the two-tier rule — targets under the
 in-site reference roots resolve to the staged ``reference/`` pages,
 ``docs/`` targets resolve to the staged docs pages, and every other
 target becomes an absolute GitHub blob URL derived from the
-``repo_url`` setting of the committed ``zensical.toml`` — then drives
-Zensical against a derived config so the strict build sees only pages
-and links it can resolve.
+``repo_url`` setting of the committed ``zensical.toml`` — then derives a
+Reference navigation section over the staged reference pages and drives
+Zensical against a derived config whose nav carries the committed docs
+sections plus that appended Reference section, so the strict build sees
+only pages, links, and navigation it can resolve.
 
 Usage (from the repository root):
 
@@ -63,6 +65,27 @@ _UNSTAGED_REFERENCE_SUFFIXES = ("council.md", "glossary-reference.md")
 # parameterization; it serves docs pages, which all sit at the top of
 # docs/, so their repository directory is always plain "docs".
 _FLAT_DOCS_PAGE = "docs/index.md"
+_ARCHIVE_REPO_DIR = "openspec/changes/archive"
+_ARCHIVE_REPO_PREFIX = _ARCHIVE_REPO_DIR + "/"
+# The nav sections the derived config appends after the committed
+# docs-only nav (design D5): each staged reference root, in order, with
+# its section title. Paths mirror the staged reference/ tree (design D1).
+_REFERENCE_NAV_SECTIONS = (
+    ("glossary", "Glossary"),
+    ("adr", "ADRs"),
+    ("openspec/specs", "Specifications"),
+    (_ARCHIVE_REPO_DIR, "Change Archive"),
+)
+# The canonical archive artifacts (design D2) in their fixed nav order,
+# with the label each takes when the page's first heading is not an H1.
+_ARCHIVE_ARTIFACT_LABELS = {
+    "proposal.md": "Proposal",
+    "design.md": "Design",
+    "adr.md": "ADR",
+    "tasks.md": "Tasks",
+}
+# An ATX heading line: 1-6 hashes, a space, then the heading text.
+_ATX_HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
 
 
 class DocsSiteError(Exception):
@@ -202,15 +225,21 @@ def load_config(config_path: Path) -> dict:
     return config
 
 
-def derive_config_text(config: dict) -> str:
+def derive_config_text(config: dict, reference_nav: dict | None = None) -> str:
     """Return a derived config whose ``docs_dir`` points at the staging tree.
 
     Every other setting passes through unchanged. The derived file lives at
     the repository root because ``docs_dir`` resolves relative to the config
-    file and Zensical rejects ``docs_dir = "."``.
+    file and Zensical rejects ``docs_dir = "."``. ``reference_nav`` — the
+    section :func:`derive_reference_nav` returns — is appended after the
+    committed nav's sections when the staged tree holds reference pages;
+    None (or omitted) leaves the nav exactly as committed.
     """
     derived = copy.deepcopy(config)
-    derived.setdefault("project", {})["docs_dir"] = DERIVED_DOCS_DIR
+    project = derived.setdefault("project", {})
+    project["docs_dir"] = DERIVED_DOCS_DIR
+    if reference_nav is not None:
+        project.setdefault("nav", []).append(reference_nav)
     return _emit_toml(derived)
 
 
@@ -398,6 +427,156 @@ def stage_reference_content(
     return pages, rewritten
 
 
+def derive_reference_nav(staging_dir: Path) -> dict | None:
+    """Derive the Reference nav section from the staged reference tree.
+
+    Walks the staged ``reference/`` tree and returns the nav section the
+    derived config appends after the committed docs-only nav (design
+    D5): ``{"Reference": [Glossary, ADRs, Specifications, Change
+    Archive]}``, every staged page a titled entry whose path is relative
+    to the staging root. Subsections with no staged pages are omitted,
+    and when no reference pages staged at all the function returns None
+    so the caller appends nothing. Titles are deterministic — the page's
+    first Markdown heading when it is an H1, ``"<Artifact> —
+    <change-dir>"`` for canonical archive artifacts starting below an
+    H1 — and so is the order: flat subsections sort by staged path,
+    Change Archive groups sort by change directory with each group
+    listing proposal, design, adr, tasks, then its remaining pages by
+    staged path. Staged files are only read: titles live in the derived
+    config, never in front-matter.
+    """
+    reference_dir = staging_dir / _REFERENCE_PREFIX
+    if not reference_dir.is_dir():
+        return None
+    subsections = []
+    for repo_prefix, section_title in _REFERENCE_NAV_SECTIONS:
+        section_root = reference_dir / repo_prefix
+        if not section_root.is_dir():
+            continue
+        pages = sorted(section_root.rglob("*.md"), key=lambda path: path.as_posix())
+        if not pages:
+            continue
+        if repo_prefix == _ARCHIVE_REPO_DIR:
+            entries = _change_archive_entries(pages, staging_dir)
+        else:
+            entries = [_reference_page_entry(page, staging_dir) for page in pages]
+        subsections.append({section_title: entries})
+    if not subsections:
+        return None
+    return {"Reference": subsections}
+
+
+def _staged_nav_path(page: Path, staging_dir: Path) -> str:
+    """The page's nav path, relative to the staging root."""
+    return page.relative_to(staging_dir).as_posix()
+
+
+def _reference_page_entry(page: Path, staging_dir: Path) -> dict:
+    """One nav entry — ``{title: staged path}`` — for a staged page."""
+    staged_path = _staged_nav_path(page, staging_dir)
+    return {_reference_page_title(page, staged_path): staged_path}
+
+
+def _reference_page_title(page: Path, staged_path: str) -> str:
+    """The deterministic nav title for one staged reference page (design D5).
+
+    The page's first Markdown heading wins when it is an H1 (glossary
+    pages, ADRs, and specs all carry one); a canonical archive artifact
+    whose first heading starts below an H1 falls back to its
+    ``"<Artifact> — <change-dir-name>"`` label. A page with neither has
+    no deterministic title, so the derivation fails loudly rather than
+    publish a guessed entry.
+    """
+    title = _first_h1_title(page.read_text(encoding="utf-8"))
+    if title is not None:
+        return title
+    label = _archive_artifact_label(staged_path)
+    if label is not None:
+        return label
+    raise DocsSiteError(
+        f"cannot derive a navigation title for {staged_path} — the page has "
+        "no H1 heading and is not a canonical archive artifact"
+    )
+
+
+def _first_h1_title(text: str) -> str | None:
+    """The page's first Markdown heading's text when it is an H1, else None.
+
+    Heading-like lines inside fenced code blocks are code text, not
+    headings, so fences are skipped exactly as the link rewriter skips
+    them. The first heading decides: when it starts below an H1 the page
+    has no H1 title, even if a ``#`` line appears later.
+    """
+    in_fence = False
+    for line in text.splitlines():
+        if _FENCE_LINE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = _ATX_HEADING.match(line)
+        if match is None:
+            continue
+        if len(match.group(1)) == 1:
+            return match.group(2).strip()
+        return None
+    return None
+
+
+def _archive_artifact_label(staged_path: str) -> str | None:
+    """The ``"<Artifact> — <change-dir>"`` label, or None outside the rule.
+
+    Applies only to the canonical archive artifacts (design D2) sitting
+    directly inside an archived change's directory.
+    """
+    repo_path = staged_path[len(_REFERENCE_PREFIX) :]
+    if not repo_path.startswith(_ARCHIVE_REPO_PREFIX):
+        return None
+    change_dir, separator, remainder = repo_path[len(_ARCHIVE_REPO_PREFIX) :].partition(
+        "/"
+    )
+    if not separator:
+        return None
+    label = _ARCHIVE_ARTIFACT_LABELS.get(remainder)
+    if label is None:
+        return None
+    return f"{label} — {change_dir}"
+
+
+def _change_archive_entries(pages: list[Path], staging_dir: Path) -> list[dict]:
+    """The Change Archive subsection: one group per archived change.
+
+    Groups sort by change-directory name; within a group the canonical
+    artifacts come in proposal, design, adr, tasks order, then every
+    other page (the spec deltas) by staged path — three nesting levels
+    under Change Archive: section, change group, page entries.
+    """
+    groups: dict[str, list[tuple[int, Path]]] = {}
+    for page in pages:
+        staged_path = _staged_nav_path(page, staging_dir)
+        repo_path = staged_path[len(_REFERENCE_PREFIX) :]
+        change_dir, _, remainder = repo_path[len(_ARCHIVE_REPO_PREFIX) :].partition("/")
+        rank = (
+            tuple(_ARCHIVE_ARTIFACT_LABELS).index(remainder)
+            if remainder in _ARCHIVE_ARTIFACT_LABELS
+            else len(_ARCHIVE_ARTIFACT_LABELS)
+        )
+        groups.setdefault(change_dir, []).append((rank, page))
+    entries = []
+    for change_dir in sorted(groups):
+        ordered = sorted(
+            groups[change_dir], key=lambda item: (item[0], item[1].as_posix())
+        )
+        entries.append(
+            {
+                change_dir: [
+                    _reference_page_entry(page, staging_dir) for _, page in ordered
+                ]
+            }
+        )
+    return entries
+
+
 def _resolve_zensical(repo_root: Path) -> str:
     """Locate the zensical executable (PATH first, then the project venv)."""
     executable = shutil.which("zensical")
@@ -445,8 +624,9 @@ def main(argv: list[str] | None = None) -> int:
             REPO_ROOT / STAGING_DIR_NAME,
             repo_url,
         )
+        reference_nav = derive_reference_nav(REPO_ROOT / STAGING_DIR_NAME)
         (REPO_ROOT / DERIVED_CONFIG_NAME).write_text(
-            derive_config_text(config), encoding="utf-8"
+            derive_config_text(config, reference_nav), encoding="utf-8"
         )
         zensical = _resolve_zensical(REPO_ROOT)
     except DocsSiteError as error:

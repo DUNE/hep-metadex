@@ -466,6 +466,145 @@ class DeriveConfigTest(unittest.TestCase):
             derived["project"]["nav"], ["index.md", {"Setup": "setup.md"}, "usage.md"]
         )
 
+    def test_appends_the_reference_section_after_the_committed_nav(self):
+        config = {
+            "project": {
+                "site_name": "hep-metadex",
+                "repo_url": REPO_URL,
+                "docs_dir": "docs",
+                "nav": [
+                    {"Home": "index.md"},
+                    {
+                        "Getting Started": [
+                            {"Setup": "setup.md"},
+                            {"Usage": "usage.md"},
+                        ]
+                    },
+                    {"Governance": [{"Governance": "governance.md"}]},
+                    {"Maintainers": [{"Maintainer Guide": "maintainer.md"}]},
+                ],
+            }
+        }
+        committed = copy.deepcopy(config)
+        reference_nav = {
+            "Reference": [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                }
+            ]
+        }
+        derived = tomllib.loads(docs_site.derive_config_text(config, reference_nav))
+        self.assertEqual(
+            derived["project"]["nav"], committed["project"]["nav"] + [reference_nav]
+        )
+        self.assertEqual(config, committed)
+
+    def test_leaves_the_nav_untouched_when_no_reference_nav_is_derived(self):
+        config = {
+            "project": {
+                "site_name": "hep-metadex",
+                "repo_url": REPO_URL,
+                "docs_dir": "docs",
+                "nav": [
+                    {"Home": "index.md"},
+                    {"Maintainers": [{"Maintainer Guide": "maintainer.md"}]},
+                ],
+            }
+        }
+        committed = copy.deepcopy(config["project"]["nav"])
+        derived = tomllib.loads(docs_site.derive_config_text(config, None))
+        self.assertEqual(derived["project"]["nav"], committed)
+
+    def test_round_trips_the_reference_section_through_tomllib(self):
+        config = {
+            "project": {
+                "site_name": "hep-metadex",
+                "site_url": "https://dune.github.io/hep-metadex/",
+                "repo_url": REPO_URL,
+                "docs_dir": "docs",
+                "site_dir": "site",
+                "strict": True,
+                "nav": [
+                    {"Home": "index.md"},
+                    {
+                        "Getting Started": [
+                            {"Setup": "setup.md"},
+                            {"Usage": "usage.md"},
+                        ]
+                    },
+                    {
+                        "Governance": [
+                            {"Governance": "governance.md"},
+                            {"HSF Affiliation": "hsf-affiliation.md"},
+                        ]
+                    },
+                    {
+                        "Maintainers": [
+                            {"Maintainer Guide": "maintainer.md"},
+                            {"Intent Prompt Guidelines": "intent-prompt-guidelines.md"},
+                        ]
+                    },
+                ],
+            }
+        }
+        committed = copy.deepcopy(config)
+        change = "2026-11-20-modernize-docs-site-theme"
+        reference_nav = {
+            "Reference": [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                },
+                {
+                    "ADRs": [
+                        {
+                            "ADR-0007: Publish the documentation site with Zensical": (
+                                "reference/adr/"
+                                "0007-publish-zensical-docs-site-on-github-pages.md"
+                            )
+                        }
+                    ]
+                },
+                {
+                    "Specifications": [
+                        {
+                            "Docs Site Specification": (
+                                "reference/openspec/specs/docs-site/spec.md"
+                            )
+                        }
+                    ]
+                },
+                {
+                    "Change Archive": [
+                        {
+                            change: [
+                                {
+                                    f"Proposal — {change}": (
+                                        f"reference/openspec/changes/archive/"
+                                        f"{change}/proposal.md"
+                                    )
+                                },
+                                {
+                                    "ADR Review Manifest": (
+                                        f"reference/openspec/changes/archive/"
+                                        f"{change}/adr.md"
+                                    )
+                                },
+                            ]
+                        }
+                    ]
+                },
+            ]
+        }
+        derived = tomllib.loads(docs_site.derive_config_text(config, reference_nav))
+        expected = committed
+        expected["project"]["docs_dir"] = ".site-src"
+        expected["project"]["nav"] = expected["project"]["nav"] + [reference_nav]
+        self.assertEqual(derived, expected)
+
 
 class StageDocsTest(unittest.TestCase):
     def test_wipes_stale_files_from_previous_runs(self):
@@ -924,6 +1063,507 @@ class StageReferenceContentTest(unittest.TestCase):
             )
             self.assertFalse((staging / "stale-page.md").exists())
             self.assertFalse((staging / "reference" / "glossary" / "stale.md").exists())
+
+
+class DeriveReferenceNavTest(unittest.TestCase):
+    """The derived Reference section over the staged reference tree (design D5).
+
+    derive_reference_nav reads the staged ``reference/`` tree and returns
+    the appended Reference section — Glossary, ADRs, Specifications,
+    Change Archive — with deterministic titles (the page's first heading
+    when it is an H1; artifact-plus-change labels for the H2-starting
+    planning artifacts) and deterministic order, or None when no
+    reference pages are staged. Staged paths are relative to the staging
+    root, and no staged file is modified: titles live in the derived
+    config only.
+    """
+
+    def _stage(self, root: Path, files: dict[str, str]) -> Path:
+        """Write a fake four-root tree under root, stage it, return staging."""
+        _write_files(root, files)
+        staging = root / ".site-src"
+        docs_site.stage_reference_content(_reference_roots(root), staging, REPO_URL)
+        return staging
+
+    def test_lists_the_four_subsections_in_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
+                        "# ADR-0007: Publish the documentation site\n"
+                    ),
+                    "openspec/specs/docs-site/spec.md": "# Docs Site Specification\n",
+                    "openspec/changes/archive/2026-11-20-modernize-docs-site-theme/proposal.md": (
+                        "## Why\n"
+                    ),
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(list(nav), ["Reference"])
+        self.assertEqual(
+            [list(section) for section in nav["Reference"]],
+            [["Glossary"], ["ADRs"], ["Specifications"], ["Change Archive"]],
+        )
+
+    def test_titles_an_adr_page_by_its_h1_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
+                        "# ADR-0007: Publish the documentation site with Zensical\n"
+                    )
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "ADRs": [
+                        {
+                            "ADR-0007: Publish the documentation site with Zensical": (
+                                "reference/adr/"
+                                "0007-publish-zensical-docs-site-on-github-pages.md"
+                            )
+                        }
+                    ]
+                }
+            ],
+        )
+
+    def test_titles_a_glossary_page_by_its_h1_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp), {"glossary/domain.md": "# Glossary: Domain Terms\n"}
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                }
+            ],
+        )
+
+    def test_titles_a_spec_page_by_its_h1_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {"openspec/specs/docs-site/spec.md": "# Docs Site Specification\n"},
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "Specifications": [
+                        {
+                            "Docs Site Specification": (
+                                "reference/openspec/specs/docs-site/spec.md"
+                            )
+                        }
+                    ]
+                }
+            ],
+        )
+
+    def test_labels_h2_starting_archive_artifacts_with_artifact_and_change_names(self):
+        change = "2026-11-20-modernize-docs-site-theme"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
+                    f"openspec/changes/archive/{change}/design.md": "## Context\n",
+                    f"openspec/changes/archive/{change}/adr.md": "## Decision\n",
+                    f"openspec/changes/archive/{change}/tasks.md": "## 1. Batches\n",
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        group = nav["Reference"][0]["Change Archive"][0]
+        self.assertEqual(list(group), [change])
+        self.assertEqual(
+            group[change],
+            [
+                {
+                    f"Proposal — {change}": (
+                        f"reference/openspec/changes/archive/{change}/proposal.md"
+                    )
+                },
+                {
+                    f"Design — {change}": (
+                        f"reference/openspec/changes/archive/{change}/design.md"
+                    )
+                },
+                {
+                    f"ADR — {change}": (
+                        f"reference/openspec/changes/archive/{change}/adr.md"
+                    )
+                },
+                {
+                    f"Tasks — {change}": (
+                        f"reference/openspec/changes/archive/{change}/tasks.md"
+                    )
+                },
+            ],
+        )
+
+    def test_titles_an_archive_artifact_by_its_h1_when_it_has_one(self):
+        change = "2026-11-20-modernize-docs-site-theme"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    f"openspec/changes/archive/{change}/adr.md": (
+                        "# ADR Review Manifest\n"
+                    )
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"][0]["Change Archive"],
+            [
+                {
+                    change: [
+                        {
+                            "ADR Review Manifest": (
+                                f"reference/openspec/changes/archive/{change}/adr.md"
+                            )
+                        }
+                    ]
+                }
+            ],
+        )
+
+    def test_titles_an_archived_spec_delta_by_its_h1(self):
+        change = "2026-11-20-modernize-docs-site-theme"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
+                    f"openspec/changes/archive/{change}/specs/docs-site/spec.md": (
+                        "# Docs Site Specification\n"
+                    ),
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        group = nav["Reference"][0]["Change Archive"][0]
+        self.assertEqual(
+            group[change],
+            [
+                {
+                    f"Proposal — {change}": (
+                        f"reference/openspec/changes/archive/{change}/proposal.md"
+                    )
+                },
+                {
+                    "Docs Site Specification": (
+                        f"reference/openspec/changes/archive/{change}/specs/"
+                        "docs-site/spec.md"
+                    )
+                },
+            ],
+        )
+
+    def test_orders_a_change_group_proposal_design_adr_tasks_then_spec_deltas(self):
+        change = "2026-11-09-adopt-python-uv-toolchain"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    f"openspec/changes/archive/{change}/tasks.md": "## 1. Batches\n",
+                    f"openspec/changes/archive/{change}/specs/zebra-capability/spec.md": (
+                        "# Zebra Capability Specification\n"
+                    ),
+                    f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
+                    f"openspec/changes/archive/{change}/specs/docs-site/spec.md": (
+                        "# Docs Site Specification\n"
+                    ),
+                    f"openspec/changes/archive/{change}/adr.md": "## Decision\n",
+                    f"openspec/changes/archive/{change}/design.md": "## Context\n",
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        group = nav["Reference"][0]["Change Archive"][0]
+        self.assertEqual(
+            [next(iter(entry)) for entry in group[change]],
+            [
+                f"Proposal — {change}",
+                f"Design — {change}",
+                f"ADR — {change}",
+                f"Tasks — {change}",
+                "Docs Site Specification",
+                "Zebra Capability Specification",
+            ],
+        )
+
+    def test_sorts_flat_subsection_pages_by_staged_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "adr/0002-dune-incubation-with-hsf-endorsement-trigger.md": (
+                        "# ADR-0002: DUNE incubation with HSF endorsement\n"
+                    ),
+                    "adr/0001-serve-experiments-via-readonly-store-references.md": (
+                        "# ADR-0001: Serve experiments through read-only references\n"
+                    ),
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            [list(entry.values()) for entry in nav["Reference"][0]["ADRs"]],
+            [
+                ["reference/adr/0001-serve-experiments-via-readonly-store-references.md"],
+                ["reference/adr/0002-dune-incubation-with-hsf-endorsement-trigger.md"],
+            ],
+        )
+
+    def test_sorts_change_groups_by_change_dir_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "openspec/changes/archive/2026-11-20-beta-theme-change/proposal.md": (
+                        "## Why\n"
+                    ),
+                    "openspec/changes/archive/2026-11-06-alpha-toolchain-change/proposal.md": (
+                        "## Why\n"
+                    ),
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            [list(group) for group in nav["Reference"][0]["Change Archive"]],
+            [["2026-11-06-alpha-toolchain-change"], ["2026-11-20-beta-theme-change"]],
+        )
+
+    def test_derives_an_identical_structure_on_a_second_pass(self):
+        files = {
+            "glossary/technical.md": "# Glossary: Technical Terms\n",
+            "adr/0001-serve-experiments-via-readonly-store-references.md": (
+                "# ADR-0001: Serve experiments through read-only references\n"
+            ),
+            "openspec/specs/docs-site/spec.md": "# Docs Site Specification\n",
+            "openspec/changes/archive/2026-11-20-modernize-docs-site-theme/proposal.md": (
+                "## Why\n"
+            ),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(Path(tmp), files)
+            first = docs_site.derive_reference_nav(staging)
+            second = docs_site.derive_reference_nav(staging)
+        self.assertEqual(first, second)
+
+    def test_returns_none_when_no_reference_pages_are_staged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp) / ".site-src"
+            staging.mkdir()
+            self.assertIsNone(docs_site.derive_reference_nav(staging))
+            (staging / "reference").mkdir()
+            self.assertIsNone(docs_site.derive_reference_nav(staging))
+
+    def test_omits_subsections_with_no_staged_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp), {"glossary/domain.md": "# Glossary: Domain Terms\n"}
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                }
+            ],
+        )
+
+    def test_fails_loudly_when_a_page_has_no_h1_and_no_artifact_label(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp), {"glossary/technical.md": "## Technical Terms\n"}
+            )
+            with self.assertRaises(docs_site.DocsSiteError) as raised:
+                docs_site.derive_reference_nav(staging)
+        self.assertIn("reference/glossary/technical.md", str(raised.exception))
+
+    def test_ignores_fenced_heading_lookalikes_when_titling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "glossary/domain.md": (
+                        "```text\n"
+                        "## Not a heading\n"
+                        "```\n"
+                        "# Glossary: Domain Terms\n"
+                    )
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"][0]["Glossary"],
+            [{"Glossary: Domain Terms": "reference/glossary/domain.md"}],
+        )
+
+    def test_derives_the_full_section_over_all_four_staged_roots(self):
+        change = "2026-11-20-modernize-docs-site-theme"
+        earlier = "2026-11-09-adopt-python-uv-toolchain"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "glossary/technical.md": "# Glossary: Technical Terms\n",
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "adr/0002-dune-incubation-with-hsf-endorsement-trigger.md": (
+                        "# ADR-0002: DUNE incubation with HSF endorsement trigger\n"
+                    ),
+                    "adr/0001-serve-experiments-via-readonly-store-references.md": (
+                        "# ADR-0001: Serve experiments through read-only references\n"
+                    ),
+                    "openspec/specs/docs-site/spec.md": "# Docs Site Specification\n",
+                    "openspec/specs/store-identity/spec.md": (
+                        "# Store Identity Specification\n"
+                    ),
+                    f"openspec/changes/archive/{change}/tasks.md": "## 1. Batches\n",
+                    f"openspec/changes/archive/{change}/specs/docs-site/spec.md": (
+                        "# Docs Site Specification\n"
+                    ),
+                    f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
+                    f"openspec/changes/archive/{change}/adr.md": (
+                        "# ADR Review Manifest\n"
+                    ),
+                    f"openspec/changes/archive/{change}/design.md": "## Context\n",
+                    f"openspec/changes/archive/{earlier}/proposal.md": "## Why\n",
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav,
+            {
+                "Reference": [
+                    {
+                        "Glossary": [
+                            {
+                                "Glossary: Domain Terms": (
+                                    "reference/glossary/domain.md"
+                                )
+                            },
+                            {
+                                "Glossary: Technical Terms": (
+                                    "reference/glossary/technical.md"
+                                )
+                            },
+                        ]
+                    },
+                    {
+                        "ADRs": [
+                            {
+                                "ADR-0001: Serve experiments through read-only references": (
+                                    "reference/adr/"
+                                    "0001-serve-experiments-via-readonly-store-references.md"
+                                )
+                            },
+                            {
+                                "ADR-0002: DUNE incubation with HSF endorsement trigger": (
+                                    "reference/adr/"
+                                    "0002-dune-incubation-with-hsf-endorsement-trigger.md"
+                                )
+                            },
+                        ]
+                    },
+                    {
+                        "Specifications": [
+                            {
+                                "Docs Site Specification": (
+                                    "reference/openspec/specs/docs-site/spec.md"
+                                )
+                            },
+                            {
+                                "Store Identity Specification": (
+                                    "reference/openspec/specs/store-identity/spec.md"
+                                )
+                            },
+                        ]
+                    },
+                    {
+                        "Change Archive": [
+                            {
+                                earlier: [
+                                    {
+                                        f"Proposal — {earlier}": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{earlier}/proposal.md"
+                                        )
+                                    }
+                                ]
+                            },
+                            {
+                                change: [
+                                    {
+                                        f"Proposal — {change}": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{change}/proposal.md"
+                                        )
+                                    },
+                                    {
+                                        f"Design — {change}": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{change}/design.md"
+                                        )
+                                    },
+                                    {
+                                        "ADR Review Manifest": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{change}/adr.md"
+                                        )
+                                    },
+                                    {
+                                        f"Tasks — {change}": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{change}/tasks.md"
+                                        )
+                                    },
+                                    {
+                                        "Docs Site Specification": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{change}/specs/docs-site/spec.md"
+                                        )
+                                    },
+                                ]
+                            },
+                        ]
+                    },
+                ]
+            },
+        )
+
+    def test_adds_no_front_matter_to_any_staged_file(self):
+        files = {
+            "glossary/domain.md": "# Glossary: Domain Terms\n",
+            "adr/0001-serve-experiments-via-readonly-store-references.md": (
+                "# ADR-0001: Serve experiments through read-only references\n"
+            ),
+            "openspec/specs/docs-site/spec.md": "# Docs Site Specification\n",
+            "openspec/changes/archive/2026-11-20-modernize-docs-site-theme/proposal.md": (
+                "## Why\n"
+            ),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(Path(tmp), files)
+            docs_site.derive_reference_nav(staging)
+            for relative, text in files.items():
+                staged = staging / "reference" / relative
+                self.assertEqual(staged.read_text(encoding="utf-8"), text)
 
 
 if __name__ == "__main__":
