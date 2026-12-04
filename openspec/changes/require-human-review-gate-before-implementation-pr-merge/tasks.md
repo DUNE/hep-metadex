@@ -40,9 +40,9 @@
 
 ## 4. Kit release 1.2.0 (code zone)
 
-- [ ] 4.1 Edit `.metadex-kit`'s `version:` line in place to `1.2.0` per design D10 — the `cli:` pin stays 1.16.0 and nothing appends to the file
-- [ ] 4.2 Add the `## [1.2.0] - <date>` section to `CHANGELOG.md` under Added per design D10 — referencing (#57), stating plainly that the **Human review gate** stops adopter agents before every implementation PR merge for merge-time human approval, that a task-list merge step is never authorization, and that the gate applies to every change type; add the release link at the file's link list
-- [ ] 4.3 Commit as `chore(kit): release the human review gate as kit 1.2.0 (#57)`
+- [x] 4.1 Edit `.metadex-kit`'s `version:` line in place to `1.2.0` per design D10 — the `cli:` pin stays 1.16.0 and nothing appends to the file — *apply note: one-line diff, `version: 1.1.0` → `version: 1.2.0`; comment header and `cli:` untouched*
+- [x] 4.2 Add the `## [1.2.0] - <date>` section to `CHANGELOG.md` under Added per design D10 — referencing (#57), stating plainly that the **Human review gate** stops adopter agents before every implementation PR merge for merge-time human approval, that a task-list merge step is never authorization, and that the gate applies to every change type; add the release link at the file's link list — *apply note: section dated 2026-12-04 at the head of the entries; link appended in ascending order after [1.1.0]*
+- [x] 4.3 Commit as `chore(kit): release the human review gate as kit 1.2.0 (#57)` — *apply note: the commit carries .metadex-kit and CHANGELOG.md plus this change's zone-neutral `tasks.md` checkbox updates*
 
 ## 5. Verification and completion
 

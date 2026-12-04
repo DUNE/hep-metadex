@@ -14,6 +14,11 @@ There is no Unreleased section: a kit-altering change bumps the version and
 lands its changelog entry in the same change, and the release cuts when
 that change merges to `main`.
 
+## [1.2.0] - 2026-12-04
+
+### Added
+- The **human review gate** in the `openspec-git-discipline` skill: before any implementation PR merges to `main`, the agent presents the PR — link, checks status, change summary — and waits for explicit, merge-time user approval (#57). A task-list instruction to merge is never that authorization, the gate applies to every change type without exception, and the planning-PR flow keeps its ask-first behavior. Adopter agents inherit a hard stop before implementation merges on their next scaffolding sync. The skill's consent rule is sharpened to match (an approved task-list step is not the ask), a Red Flag names the autonomous-merge shape, and a task-list authoring note makes future `tasks.md` phrase the implementation-PR step as open-and-gate, with merging as the user-gated step.
+
 ## [1.1.0] - 2026-11-20
 
 ### Added
@@ -38,3 +43,4 @@ that change merges to `main`.
 [1.0.0]: https://github.com/DUNE/hep-metadex/releases/tag/v1.0.0
 [1.0.1]: https://github.com/DUNE/hep-metadex/releases/tag/v1.0.1
 [1.1.0]: https://github.com/DUNE/hep-metadex/releases/tag/v1.1.0
+[1.2.0]: https://github.com/DUNE/hep-metadex/releases/tag/v1.2.0
