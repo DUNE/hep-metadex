@@ -24,15 +24,81 @@ _SPEC.loader.exec_module(docs_site)
 REPO_URL = "https://github.com/DUNE/hep-metadex"
 
 
+def _write_files(root: Path, files: dict[str, str]) -> None:
+    """Write a fake tree under ``root``: relative path -> file text."""
+    for relative, text in files.items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def _reference_roots(repo_root: Path) -> dict[str, Path]:
+    """The four-root source mapping main() wires from REPO_ROOT."""
+    return {
+        "glossary": repo_root / "glossary",
+        "adr": repo_root / "adr",
+        "openspec/specs": repo_root / "openspec" / "specs",
+        "openspec/changes/archive": repo_root
+        / "openspec"
+        / "changes"
+        / "archive",
+    }
+
+
 class RewriteOutOfTreeLinksTest(unittest.TestCase):
-    def test_rewrites_out_of_tree_link_to_github_blob_url(self):
+    def test_resolves_glossary_link_to_the_staged_reference_page(self):
         rewritten, _ = docs_site.rewrite_out_of_tree_links(
             "See the [domain glossary](../glossary/domain.md) for terms.", REPO_URL
         )
         self.assertEqual(
             rewritten,
-            "See the [domain glossary]"
-            "(https://github.com/DUNE/hep-metadex/blob/main/glossary/domain.md) for terms.",
+            "See the [domain glossary](reference/glossary/domain.md) for terms.",
+        )
+
+    def test_resolves_adr_link_to_the_staged_reference_page(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "See [ADR-0007](../adr/0007-publish-zensical-docs-site-on-github-pages.md).",
+            REPO_URL,
+        )
+        self.assertEqual(
+            rewritten,
+            "See [ADR-0007]"
+            "(reference/adr/0007-publish-zensical-docs-site-on-github-pages.md).",
+        )
+
+    def test_resolves_spec_link_to_the_staged_reference_page(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "The [docs-site spec](../openspec/specs/docs-site/spec.md) governs this.",
+            REPO_URL,
+        )
+        self.assertEqual(
+            rewritten,
+            "The [docs-site spec]"
+            "(reference/openspec/specs/docs-site/spec.md) governs this.",
+        )
+
+    def test_resolves_archive_link_to_the_staged_reference_page(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "See the [theme proposal]"
+            "(../openspec/changes/archive/2026-11-20-modernize-docs-site-theme/proposal.md).",
+            REPO_URL,
+        )
+        self.assertEqual(
+            rewritten,
+            "See the [theme proposal](reference/openspec/changes/archive/"
+            "2026-11-20-modernize-docs-site-theme/proposal.md).",
+        )
+
+    def test_preserves_fragment_on_staged_reference_links(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "Check [ADR-0007's status]"
+            "(../adr/0007-publish-zensical-docs-site-on-github-pages.md#status).",
+            REPO_URL,
+        )
+        self.assertEqual(
+            rewritten,
+            "Check [ADR-0007's status]"
+            "(reference/adr/0007-publish-zensical-docs-site-on-github-pages.md#status).",
         )
 
     def test_preserves_anchor_fragment_on_rewritten_link(self):
@@ -55,6 +121,30 @@ class RewriteOutOfTreeLinksTest(unittest.TestCase):
             "(https://github.com/DUNE/hep-metadex/blob/main/.github/workflows/validate.yml).",
         )
 
+    def test_keeps_non_archive_openspec_paths_on_the_github_tier(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "The [config](../openspec/config.yaml) gates every change.", REPO_URL
+        )
+        self.assertEqual(
+            rewritten,
+            "The [config](https://github.com/DUNE/hep-metadex/blob/main/"
+            "openspec/config.yaml) gates every change.",
+        )
+
+    def test_keeps_active_change_links_on_the_github_tier(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "This [change's design]"
+            "(../openspec/changes/publish-reference-content-in-site/design.md)"
+            " is still active.",
+            REPO_URL,
+        )
+        self.assertEqual(
+            rewritten,
+            "This [change's design](https://github.com/DUNE/hep-metadex/blob/main/"
+            "openspec/changes/publish-reference-content-in-site/design.md)"
+            " is still active.",
+        )
+
     def test_rewrites_every_link_on_a_line_with_several(self):
         rewritten, _ = docs_site.rewrite_out_of_tree_links(
             "The [spec index](../glossary/technical.md) and "
@@ -63,13 +153,13 @@ class RewriteOutOfTreeLinksTest(unittest.TestCase):
         )
         self.assertEqual(
             rewritten,
-            "The [spec index](https://github.com/DUNE/hep-metadex/blob/main/glossary/technical.md) and "
+            "The [spec index](reference/glossary/technical.md) and "
             "[ADR-0003]"
-            "(https://github.com/DUNE/hep-metadex/blob/main/"
-            "adr/0003-fenced-gherkin-single-source-validation-gate.md) both apply.",
+            "(reference/adr/0003-fenced-gherkin-single-source-validation-gate.md)"
+            " both apply.",
         )
 
-    def test_strips_all_parent_prefixes_from_nested_targets(self):
+    def test_resolves_multi_parent_prefixes_to_the_staged_reference_page(self):
         rewritten, _ = docs_site.rewrite_out_of_tree_links(
             "See [ADR-0001](../../adr/0001-serve-experiments-via-readonly-store-references.md).",
             REPO_URL,
@@ -77,8 +167,7 @@ class RewriteOutOfTreeLinksTest(unittest.TestCase):
         self.assertEqual(
             rewritten,
             "See [ADR-0001]"
-            "(https://github.com/DUNE/hep-metadex/blob/main/"
-            "adr/0001-serve-experiments-via-readonly-store-references.md).",
+            "(reference/adr/0001-serve-experiments-via-readonly-store-references.md).",
         )
 
     def test_leaves_in_tree_relative_links_untouched(self):
@@ -98,13 +187,12 @@ class RewriteOutOfTreeLinksTest(unittest.TestCase):
 
     def test_uses_repo_url_ending_in_slash_without_doubling_it(self):
         rewritten, _ = docs_site.rewrite_out_of_tree_links(
-            "See the [domain glossary](../glossary/domain.md) for terms.",
+            "See the [README](../README.md).",
             "https://github.com/DUNE/hep-metadex/",
         )
         self.assertEqual(
             rewritten,
-            "See the [domain glossary]"
-            "(https://github.com/DUNE/hep-metadex/blob/main/glossary/domain.md) for terms.",
+            "See the [README](https://github.com/DUNE/hep-metadex/blob/main/README.md).",
         )
 
     def test_leaves_links_inside_fenced_code_blocks_untouched(self):
@@ -126,6 +214,71 @@ class RewriteOutOfTreeLinksTest(unittest.TestCase):
         )
         _, count = docs_site.rewrite_out_of_tree_links(text, REPO_URL)
         self.assertEqual(count, 3)
+
+
+class RewritePageLinksTest(unittest.TestCase):
+    """Two-tier resolution for staged reference pages.
+
+    Staged reference pages mirror repository paths under ``reference/``,
+    so a link whose relative target resolves inside that subtree already
+    reaches the right staged page and passes through untouched, while a
+    link that escapes it resolves by the same two-tier rule as a docs
+    page's links (design D3).
+    """
+
+    def test_resolves_escaping_readme_link_to_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "Start with the [README](../../README.md).",
+            REPO_URL,
+            "adr/0007-publish-zensical-docs-site-on-github-pages.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "Start with the [README]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/README.md).",
+        )
+        self.assertEqual(count, 1)
+
+    def test_resolves_escaping_docs_link_to_the_staged_docs_page(self):
+        rewritten, _ = docs_site.rewrite_page_links(
+            "See [setup](../docs/setup.md).",
+            REPO_URL,
+            "adr/0007-publish-zensical-docs-site-on-github-pages.md",
+        )
+        self.assertEqual(rewritten, "See [setup](../../setup.md).")
+
+    def test_resolves_escaping_in_site_link_to_the_staged_reference_page(self):
+        rewritten, _ = docs_site.rewrite_page_links(
+            "See the [domain glossary](../../glossary/domain.md).",
+            REPO_URL,
+            "adr/0007-publish-zensical-docs-site-on-github-pages.md",
+        )
+        self.assertEqual(
+            rewritten, "See the [domain glossary](../glossary/domain.md)."
+        )
+
+    def test_passes_geometry_preserving_links_through_unrewritten(self):
+        text = (
+            "ADR-0005 [distributes the gate]"
+            "(../adr/0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md).\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "glossary/technical.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_leaves_fenced_links_untouched_on_staged_pages(self):
+        text = (
+            "```text\n"
+            "see [the README](../../README.md)\n"
+            "```\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "glossary/technical.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
 
 
 class LoadConfigTest(unittest.TestCase):
@@ -313,6 +466,145 @@ class DeriveConfigTest(unittest.TestCase):
             derived["project"]["nav"], ["index.md", {"Setup": "setup.md"}, "usage.md"]
         )
 
+    def test_appends_the_reference_section_after_the_committed_nav(self):
+        config = {
+            "project": {
+                "site_name": "hep-metadex",
+                "repo_url": REPO_URL,
+                "docs_dir": "docs",
+                "nav": [
+                    {"Home": "index.md"},
+                    {
+                        "Getting Started": [
+                            {"Setup": "setup.md"},
+                            {"Usage": "usage.md"},
+                        ]
+                    },
+                    {"Governance": [{"Governance": "governance.md"}]},
+                    {"Maintainers": [{"Maintainer Guide": "maintainer.md"}]},
+                ],
+            }
+        }
+        committed = copy.deepcopy(config)
+        reference_nav = {
+            "Reference": [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                }
+            ]
+        }
+        derived = tomllib.loads(docs_site.derive_config_text(config, reference_nav))
+        self.assertEqual(
+            derived["project"]["nav"], committed["project"]["nav"] + [reference_nav]
+        )
+        self.assertEqual(config, committed)
+
+    def test_leaves_the_nav_untouched_when_no_reference_nav_is_derived(self):
+        config = {
+            "project": {
+                "site_name": "hep-metadex",
+                "repo_url": REPO_URL,
+                "docs_dir": "docs",
+                "nav": [
+                    {"Home": "index.md"},
+                    {"Maintainers": [{"Maintainer Guide": "maintainer.md"}]},
+                ],
+            }
+        }
+        committed = copy.deepcopy(config["project"]["nav"])
+        derived = tomllib.loads(docs_site.derive_config_text(config, None))
+        self.assertEqual(derived["project"]["nav"], committed)
+
+    def test_round_trips_the_reference_section_through_tomllib(self):
+        config = {
+            "project": {
+                "site_name": "hep-metadex",
+                "site_url": "https://dune.github.io/hep-metadex/",
+                "repo_url": REPO_URL,
+                "docs_dir": "docs",
+                "site_dir": "site",
+                "strict": True,
+                "nav": [
+                    {"Home": "index.md"},
+                    {
+                        "Getting Started": [
+                            {"Setup": "setup.md"},
+                            {"Usage": "usage.md"},
+                        ]
+                    },
+                    {
+                        "Governance": [
+                            {"Governance": "governance.md"},
+                            {"HSF Affiliation": "hsf-affiliation.md"},
+                        ]
+                    },
+                    {
+                        "Maintainers": [
+                            {"Maintainer Guide": "maintainer.md"},
+                            {"Intent Prompt Guidelines": "intent-prompt-guidelines.md"},
+                        ]
+                    },
+                ],
+            }
+        }
+        committed = copy.deepcopy(config)
+        change = "2026-11-20-modernize-docs-site-theme"
+        reference_nav = {
+            "Reference": [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                },
+                {
+                    "ADRs": [
+                        {
+                            "ADR-0007: Publish the documentation site with Zensical": (
+                                "reference/adr/"
+                                "0007-publish-zensical-docs-site-on-github-pages.md"
+                            )
+                        }
+                    ]
+                },
+                {
+                    "Specifications": [
+                        {
+                            "Docs Site Specification": (
+                                "reference/openspec/specs/docs-site/spec.md"
+                            )
+                        }
+                    ]
+                },
+                {
+                    "Change Archive": [
+                        {
+                            change: [
+                                {
+                                    f"Proposal — {change}": (
+                                        f"reference/openspec/changes/archive/"
+                                        f"{change}/proposal.md"
+                                    )
+                                },
+                                {
+                                    "ADR Review Manifest": (
+                                        f"reference/openspec/changes/archive/"
+                                        f"{change}/adr.md"
+                                    )
+                                },
+                            ]
+                        }
+                    ]
+                },
+            ]
+        }
+        derived = tomllib.loads(docs_site.derive_config_text(config, reference_nav))
+        expected = committed
+        expected["project"]["docs_dir"] = ".site-src"
+        expected["project"]["nav"] = expected["project"]["nav"] + [reference_nav]
+        self.assertEqual(derived, expected)
+
 
 class StageDocsTest(unittest.TestCase):
     def test_wipes_stale_files_from_previous_runs(self):
@@ -355,10 +647,7 @@ class StageDocsTest(unittest.TestCase):
             staging = root / ".site-src"
             docs_site.stage_docs(docs, staging, REPO_URL)
             staged = (staging / "usage.md").read_text(encoding="utf-8")
-            self.assertIn(
-                "(https://github.com/DUNE/hep-metadex/blob/main/glossary/domain.md)",
-                staged,
-            )
+            self.assertIn("(reference/glossary/domain.md)", staged)
             self.assertEqual(source.read_text(encoding="utf-8"), source_text)
 
     def test_reports_pages_staged_and_links_rewritten(self):
@@ -386,6 +675,895 @@ class StageDocsTest(unittest.TestCase):
             with self.assertRaises(docs_site.DocsSiteError) as raised:
                 docs_site.stage_docs(root / "docs", root / ".site-src", REPO_URL)
         self.assertIn("docs", str(raised.exception))
+
+
+class StageReferenceRootTest(unittest.TestCase):
+    """Per-root staging into the mirrored reference/ tree (design D1/D2).
+
+    stage_reference_root copies a root's Markdown pages — minus the
+    council/glossary-reference companions and non-Markdown files — to
+    reference/<repo-path>, rewriting escaping links by the two-tier rule
+    from each page's repository path.
+    """
+
+    def test_mirrors_glossary_repo_paths_under_reference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            glossary = root / "glossary"
+            _write_files(glossary, {"domain.md": "# Domain terms\n"})
+            staging = root / ".site-src"
+            docs_site.stage_reference_root(
+                glossary, "glossary", staging, REPO_URL
+            )
+            self.assertTrue(
+                (staging / "reference" / "glossary" / "domain.md").is_file()
+            )
+
+    def test_mirrors_adr_repo_paths_under_reference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adr = root / "adr"
+            _write_files(
+                adr,
+                {
+                    "0007-publish-zensical-docs-site-on-github-pages.md": (
+                        "# Publish the docs site\n"
+                    )
+                },
+            )
+            staging = root / ".site-src"
+            docs_site.stage_reference_root(adr, "adr", staging, REPO_URL)
+            self.assertTrue(
+                (
+                    staging
+                    / "reference"
+                    / "adr"
+                    / "0007-publish-zensical-docs-site-on-github-pages.md"
+                ).is_file()
+            )
+
+    def test_mirrors_spec_repo_paths_under_reference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            specs = root / "specs"
+            _write_files(specs, {"docs-site/spec.md": "# Docs Site spec\n"})
+            staging = root / ".site-src"
+            docs_site.stage_reference_root(
+                specs, "openspec/specs", staging, REPO_URL
+            )
+            self.assertTrue(
+                (
+                    staging / "reference" / "openspec" / "specs" / "docs-site" / "spec.md"
+                ).is_file()
+            )
+
+    def test_mirrors_archive_repo_paths_under_reference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "archive"
+            _write_files(
+                archive,
+                {
+                    "2026-11-20-modernize-docs-site-theme/proposal.md": (
+                        "## Proposal\n"
+                    )
+                },
+            )
+            staging = root / ".site-src"
+            docs_site.stage_reference_root(
+                archive, "openspec/changes/archive", staging, REPO_URL
+            )
+            self.assertTrue(
+                (
+                    staging
+                    / "reference"
+                    / "openspec"
+                    / "changes"
+                    / "archive"
+                    / "2026-11-20-modernize-docs-site-theme"
+                    / "proposal.md"
+                ).is_file()
+            )
+
+    def test_stages_only_markdown_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            glossary = root / "glossary"
+            _write_files(glossary, {"domain.md": "# Domain terms\n"})
+            (glossary / ".gitkeep").write_text("", encoding="utf-8")
+            (glossary / "logo.png").write_bytes(b"\x89PNG fake")
+            staging = root / ".site-src"
+            docs_site.stage_reference_root(glossary, "glossary", staging, REPO_URL)
+            staged = sorted(
+                path.relative_to(staging).as_posix()
+                for path in staging.rglob("*")
+                if path.is_file()
+            )
+            self.assertEqual(staged, ["reference/glossary/domain.md"])
+
+    def test_stages_exactly_the_canonical_archive_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "archive"
+            change = "2026-11-20-modernize-docs-site-theme"
+            _write_files(
+                archive,
+                {
+                    f"{change}/proposal.md": "## Proposal\n",
+                    f"{change}/design.md": "## Design\n",
+                    f"{change}/adr.md": "## ADR\n",
+                    f"{change}/tasks.md": "## Tasks\n",
+                    f"{change}/specs/docs-site/spec.md": "## Spec\n",
+                    f"{change}/proposal.council.md": "# Council notes\n",
+                    f"{change}/design-glossary-reference.md": "# Companion\n",
+                    f"{change}/.openspec.yaml": "schema: change\n",
+                },
+            )
+            staging = root / ".site-src"
+            pages, _ = docs_site.stage_reference_root(
+                archive, "openspec/changes/archive", staging, REPO_URL
+            )
+            staged = sorted(
+                path.relative_to(staging).as_posix()
+                for path in staging.rglob("*")
+                if path.is_file()
+            )
+            self.assertEqual(
+                staged,
+                [
+                    f"reference/openspec/changes/archive/{change}/adr.md",
+                    f"reference/openspec/changes/archive/{change}/design.md",
+                    f"reference/openspec/changes/archive/{change}/proposal.md",
+                    f"reference/openspec/changes/archive/{change}/specs/docs-site/spec.md",
+                    f"reference/openspec/changes/archive/{change}/tasks.md",
+                ],
+            )
+            self.assertEqual(pages, 5)
+
+    def test_skips_companions_outside_the_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adr = root / "adr"
+            _write_files(
+                adr,
+                {
+                    "0013-docs-site-reader-experience-config-only.md": (
+                        "# ADR 0013\n"
+                    ),
+                    "0013-docs-site-reader-experience-config-only-glossary-reference.md": (
+                        "# Companion\n"
+                    ),
+                    "0003-fenced-gherkin-single-source-validation-gate.council.md": (
+                        "# Council notes\n"
+                    ),
+                },
+            )
+            staging = root / ".site-src"
+            docs_site.stage_reference_root(adr, "adr", staging, REPO_URL)
+            staged = sorted(
+                path.relative_to(staging).as_posix()
+                for path in staging.rglob("*")
+                if path.is_file()
+            )
+            self.assertEqual(
+                staged,
+                ["reference/adr/0013-docs-site-reader-experience-config-only.md"],
+            )
+
+    def test_rewrites_escaping_links_from_the_page_repo_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adr = root / "adr"
+            _write_files(
+                adr,
+                {
+                    "0007-publish-zensical-docs-site-on-github-pages.md": (
+                        "See the [README](../../README.md) and "
+                        "[setup](../docs/setup.md).\n"
+                    )
+                },
+            )
+            staging = root / ".site-src"
+            _, rewritten = docs_site.stage_reference_root(
+                adr, "adr", staging, REPO_URL
+            )
+            staged = (
+                staging
+                / "reference"
+                / "adr"
+                / "0007-publish-zensical-docs-site-on-github-pages.md"
+            ).read_text(encoding="utf-8")
+            self.assertEqual(
+                staged,
+                "See the [README]"
+                "(https://github.com/DUNE/hep-metadex/blob/main/README.md) "
+                "and [setup](../../setup.md).\n",
+            )
+            self.assertEqual(rewritten, 2)
+
+    def test_passes_geometry_preserving_links_through_byte_identical(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            glossary = root / "glossary"
+            text = (
+                "ADR-0005 [distributes the gate]"
+                "(../adr/0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md).\n"
+            )
+            _write_files(glossary, {"technical.md": text})
+            staging = root / ".site-src"
+            _, rewritten = docs_site.stage_reference_root(
+                glossary, "glossary", staging, REPO_URL
+            )
+            staged = (
+                staging / "reference" / "glossary" / "technical.md"
+            ).read_text(encoding="utf-8")
+            self.assertEqual(staged, text)
+            self.assertEqual(rewritten, 0)
+
+    def test_never_modifies_the_source_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adr = root / "adr"
+            text = "Start with the [README](../../README.md).\n"
+            source = adr / "0001-serve-experiments-via-readonly-store-references.md"
+            _write_files(adr, {source.name: text})
+            docs_site.stage_reference_root(
+                adr, "adr", root / ".site-src", REPO_URL
+            )
+            self.assertEqual(source.read_text(encoding="utf-8"), text)
+
+    def test_skips_a_missing_source_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staging = root / ".site-src"
+            pages, rewritten = docs_site.stage_reference_root(
+                root / "adr", "adr", staging, REPO_URL
+            )
+            self.assertEqual((pages, rewritten), (0, 0))
+            self.assertFalse(staging.exists())
+
+    def test_reports_pages_and_rewrites_for_one_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adr = root / "adr"
+            _write_files(
+                adr,
+                {
+                    "0001-serve-experiments-via-readonly-store-references.md": (
+                        "[README](../../README.md)\n"
+                    ),
+                    "0002-dune-incubation-with-hsf-endorsement-trigger.md": (
+                        "# No escaping links\n"
+                    ),
+                },
+            )
+            pages, rewritten = docs_site.stage_reference_root(
+                adr, "adr", root / ".site-src", REPO_URL
+            )
+            self.assertEqual((pages, rewritten), (2, 1))
+
+
+class StageReferenceContentTest(unittest.TestCase):
+    """The four-root staging driver main() wires to REPO_ROOT."""
+
+    def test_stages_all_four_roots_in_one_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_files(
+                root,
+                {
+                    "glossary/domain.md": "# Domain terms\n",
+                    "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
+                        "# Publish the docs site\n"
+                    ),
+                    "openspec/specs/docs-site/spec.md": "# Docs Site spec\n",
+                    "openspec/changes/archive/2026-11-20-modernize-docs-site-theme/proposal.md": (
+                        "## Proposal\n"
+                    ),
+                },
+            )
+            staging = root / ".site-src"
+            docs_site.stage_reference_content(
+                _reference_roots(root), staging, REPO_URL
+            )
+            staged = {
+                path.relative_to(staging).as_posix()
+                for path in staging.rglob("*")
+                if path.is_file()
+            }
+            self.assertEqual(
+                staged,
+                {
+                    "reference/glossary/domain.md",
+                    "reference/adr/0007-publish-zensical-docs-site-on-github-pages.md",
+                    "reference/openspec/specs/docs-site/spec.md",
+                    "reference/openspec/changes/archive/"
+                    "2026-11-20-modernize-docs-site-theme/proposal.md",
+                },
+            )
+
+    def test_reports_totals_across_all_roots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_files(
+                root,
+                {
+                    "glossary/technical.md": (
+                        "See [ADR-0005]"
+                        "(../adr/0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md).\n"
+                    ),
+                    "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
+                        "[README](../../README.md)\n"
+                    ),
+                    "openspec/specs/docs-site/spec.md": "# Docs Site spec\n",
+                    "openspec/changes/archive/2026-11-20-modernize-docs-site-theme/proposal.md": (
+                        "## Proposal\n"
+                    ),
+                },
+            )
+            pages, rewritten = docs_site.stage_reference_content(
+                _reference_roots(root), root / ".site-src", REPO_URL
+            )
+            self.assertEqual((pages, rewritten), (4, 1))
+
+    def test_skips_missing_roots_without_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_files(root, {"glossary/domain.md": "# Domain terms\n"})
+            staging = root / ".site-src"
+            pages, rewritten = docs_site.stage_reference_content(
+                _reference_roots(root), staging, REPO_URL
+            )
+            self.assertEqual((pages, rewritten), (1, 0))
+            self.assertTrue(
+                (staging / "reference" / "glossary" / "domain.md").is_file()
+            )
+
+    def test_stages_reference_pages_alongside_docs_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_files(
+                root,
+                {
+                    "docs/index.md": "# Home\n",
+                    "glossary/domain.md": "# Domain terms\n",
+                },
+            )
+            staging = root / ".site-src"
+            docs_site.stage_docs(root / "docs", staging, REPO_URL)
+            docs_site.stage_reference_content(
+                {"glossary": root / "glossary"}, staging, REPO_URL
+            )
+            self.assertTrue((staging / "index.md").is_file())
+            self.assertTrue(
+                (staging / "reference" / "glossary" / "domain.md").is_file()
+            )
+
+    def test_removes_previous_run_leftovers_including_reference_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_files(
+                root,
+                {
+                    "docs/index.md": "# Home\n",
+                    "glossary/domain.md": "# Domain terms\n",
+                },
+            )
+            staging = root / ".site-src"
+            _write_files(
+                staging,
+                {
+                    "stale-page.md": "# Stale\n",
+                    "reference/glossary/stale.md": "# Stale\n",
+                },
+            )
+            docs_site.stage_docs(root / "docs", staging, REPO_URL)
+            docs_site.stage_reference_content(
+                {"glossary": root / "glossary"}, staging, REPO_URL
+            )
+            self.assertFalse((staging / "stale-page.md").exists())
+            self.assertFalse((staging / "reference" / "glossary" / "stale.md").exists())
+
+
+class DeriveReferenceNavTest(unittest.TestCase):
+    """The derived Reference section over the staged reference tree (design D5).
+
+    derive_reference_nav reads the staged ``reference/`` tree and returns
+    the appended Reference section — Glossary, ADRs, Specifications,
+    Change Archive — with deterministic titles (the page's first heading
+    when it is an H1; artifact-plus-change labels for the H2-starting
+    planning artifacts) and deterministic order, or None when no
+    reference pages are staged. Staged paths are relative to the staging
+    root, and no staged file is modified: titles live in the derived
+    config only.
+    """
+
+    def _stage(self, root: Path, files: dict[str, str]) -> Path:
+        """Write a fake four-root tree under root, stage it, return staging."""
+        _write_files(root, files)
+        staging = root / ".site-src"
+        docs_site.stage_reference_content(_reference_roots(root), staging, REPO_URL)
+        return staging
+
+    def test_lists_the_four_subsections_in_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
+                        "# ADR-0007: Publish the documentation site\n"
+                    ),
+                    "openspec/specs/docs-site/spec.md": "# Docs Site Specification\n",
+                    "openspec/changes/archive/2026-11-20-modernize-docs-site-theme/proposal.md": (
+                        "## Why\n"
+                    ),
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(list(nav), ["Reference"])
+        self.assertEqual(
+            [list(section) for section in nav["Reference"]],
+            [["Glossary"], ["ADRs"], ["Specifications"], ["Change Archive"]],
+        )
+
+    def test_titles_an_adr_page_by_its_h1_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
+                        "# ADR-0007: Publish the documentation site with Zensical\n"
+                    )
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "ADRs": [
+                        {
+                            "ADR-0007: Publish the documentation site with Zensical": (
+                                "reference/adr/"
+                                "0007-publish-zensical-docs-site-on-github-pages.md"
+                            )
+                        }
+                    ]
+                }
+            ],
+        )
+
+    def test_titles_a_glossary_page_by_its_h1_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp), {"glossary/domain.md": "# Glossary: Domain Terms\n"}
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                }
+            ],
+        )
+
+    def test_titles_a_spec_page_by_its_h1_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {"openspec/specs/docs-site/spec.md": "# Docs Site Specification\n"},
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "Specifications": [
+                        {
+                            "Docs Site Specification": (
+                                "reference/openspec/specs/docs-site/spec.md"
+                            )
+                        }
+                    ]
+                }
+            ],
+        )
+
+    def test_labels_h2_starting_archive_artifacts_with_artifact_and_change_names(self):
+        change = "2026-11-20-modernize-docs-site-theme"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
+                    f"openspec/changes/archive/{change}/design.md": "## Context\n",
+                    f"openspec/changes/archive/{change}/adr.md": "## Decision\n",
+                    f"openspec/changes/archive/{change}/tasks.md": "## 1. Batches\n",
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        group = nav["Reference"][0]["Change Archive"][0]
+        self.assertEqual(list(group), [change])
+        self.assertEqual(
+            group[change],
+            [
+                {
+                    f"Proposal — {change}": (
+                        f"reference/openspec/changes/archive/{change}/proposal.md"
+                    )
+                },
+                {
+                    f"Design — {change}": (
+                        f"reference/openspec/changes/archive/{change}/design.md"
+                    )
+                },
+                {
+                    f"ADR — {change}": (
+                        f"reference/openspec/changes/archive/{change}/adr.md"
+                    )
+                },
+                {
+                    f"Tasks — {change}": (
+                        f"reference/openspec/changes/archive/{change}/tasks.md"
+                    )
+                },
+            ],
+        )
+
+    def test_titles_an_archive_artifact_by_its_h1_when_it_has_one(self):
+        change = "2026-11-20-modernize-docs-site-theme"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    f"openspec/changes/archive/{change}/adr.md": (
+                        "# ADR Review Manifest\n"
+                    )
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"][0]["Change Archive"],
+            [
+                {
+                    change: [
+                        {
+                            "ADR Review Manifest": (
+                                f"reference/openspec/changes/archive/{change}/adr.md"
+                            )
+                        }
+                    ]
+                }
+            ],
+        )
+
+    def test_titles_an_archived_spec_delta_by_its_h1(self):
+        change = "2026-11-20-modernize-docs-site-theme"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
+                    f"openspec/changes/archive/{change}/specs/docs-site/spec.md": (
+                        "# Docs Site Specification\n"
+                    ),
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        group = nav["Reference"][0]["Change Archive"][0]
+        self.assertEqual(
+            group[change],
+            [
+                {
+                    f"Proposal — {change}": (
+                        f"reference/openspec/changes/archive/{change}/proposal.md"
+                    )
+                },
+                {
+                    "Docs Site Specification": (
+                        f"reference/openspec/changes/archive/{change}/specs/"
+                        "docs-site/spec.md"
+                    )
+                },
+            ],
+        )
+
+    def test_orders_a_change_group_proposal_design_adr_tasks_then_spec_deltas(self):
+        change = "2026-11-09-adopt-python-uv-toolchain"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    f"openspec/changes/archive/{change}/tasks.md": "## 1. Batches\n",
+                    f"openspec/changes/archive/{change}/specs/zebra-capability/spec.md": (
+                        "# Zebra Capability Specification\n"
+                    ),
+                    f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
+                    f"openspec/changes/archive/{change}/specs/docs-site/spec.md": (
+                        "# Docs Site Specification\n"
+                    ),
+                    f"openspec/changes/archive/{change}/adr.md": "## Decision\n",
+                    f"openspec/changes/archive/{change}/design.md": "## Context\n",
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        group = nav["Reference"][0]["Change Archive"][0]
+        self.assertEqual(
+            [next(iter(entry)) for entry in group[change]],
+            [
+                f"Proposal — {change}",
+                f"Design — {change}",
+                f"ADR — {change}",
+                f"Tasks — {change}",
+                "Docs Site Specification",
+                "Zebra Capability Specification",
+            ],
+        )
+
+    def test_sorts_flat_subsection_pages_by_staged_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "adr/0002-dune-incubation-with-hsf-endorsement-trigger.md": (
+                        "# ADR-0002: DUNE incubation with HSF endorsement\n"
+                    ),
+                    "adr/0001-serve-experiments-via-readonly-store-references.md": (
+                        "# ADR-0001: Serve experiments through read-only references\n"
+                    ),
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            [list(entry.values()) for entry in nav["Reference"][0]["ADRs"]],
+            [
+                ["reference/adr/0001-serve-experiments-via-readonly-store-references.md"],
+                ["reference/adr/0002-dune-incubation-with-hsf-endorsement-trigger.md"],
+            ],
+        )
+
+    def test_sorts_change_groups_by_change_dir_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "openspec/changes/archive/2026-11-20-beta-theme-change/proposal.md": (
+                        "## Why\n"
+                    ),
+                    "openspec/changes/archive/2026-11-06-alpha-toolchain-change/proposal.md": (
+                        "## Why\n"
+                    ),
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            [list(group) for group in nav["Reference"][0]["Change Archive"]],
+            [["2026-11-06-alpha-toolchain-change"], ["2026-11-20-beta-theme-change"]],
+        )
+
+    def test_derives_an_identical_structure_on_a_second_pass(self):
+        files = {
+            "glossary/technical.md": "# Glossary: Technical Terms\n",
+            "adr/0001-serve-experiments-via-readonly-store-references.md": (
+                "# ADR-0001: Serve experiments through read-only references\n"
+            ),
+            "openspec/specs/docs-site/spec.md": "# Docs Site Specification\n",
+            "openspec/changes/archive/2026-11-20-modernize-docs-site-theme/proposal.md": (
+                "## Why\n"
+            ),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(Path(tmp), files)
+            first = docs_site.derive_reference_nav(staging)
+            second = docs_site.derive_reference_nav(staging)
+        self.assertEqual(first, second)
+
+    def test_returns_none_when_no_reference_pages_are_staged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp) / ".site-src"
+            staging.mkdir()
+            self.assertIsNone(docs_site.derive_reference_nav(staging))
+            (staging / "reference").mkdir()
+            self.assertIsNone(docs_site.derive_reference_nav(staging))
+
+    def test_omits_subsections_with_no_staged_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp), {"glossary/domain.md": "# Glossary: Domain Terms\n"}
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                }
+            ],
+        )
+
+    def test_fails_loudly_when_a_page_has_no_h1_and_no_artifact_label(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp), {"glossary/technical.md": "## Technical Terms\n"}
+            )
+            with self.assertRaises(docs_site.DocsSiteError) as raised:
+                docs_site.derive_reference_nav(staging)
+        self.assertIn("reference/glossary/technical.md", str(raised.exception))
+
+    def test_ignores_fenced_heading_lookalikes_when_titling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "glossary/domain.md": (
+                        "```text\n"
+                        "## Not a heading\n"
+                        "```\n"
+                        "# Glossary: Domain Terms\n"
+                    )
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"][0]["Glossary"],
+            [{"Glossary: Domain Terms": "reference/glossary/domain.md"}],
+        )
+
+    def test_derives_the_full_section_over_all_four_staged_roots(self):
+        change = "2026-11-20-modernize-docs-site-theme"
+        earlier = "2026-11-09-adopt-python-uv-toolchain"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "glossary/technical.md": "# Glossary: Technical Terms\n",
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "adr/0002-dune-incubation-with-hsf-endorsement-trigger.md": (
+                        "# ADR-0002: DUNE incubation with HSF endorsement trigger\n"
+                    ),
+                    "adr/0001-serve-experiments-via-readonly-store-references.md": (
+                        "# ADR-0001: Serve experiments through read-only references\n"
+                    ),
+                    "openspec/specs/docs-site/spec.md": "# Docs Site Specification\n",
+                    "openspec/specs/store-identity/spec.md": (
+                        "# Store Identity Specification\n"
+                    ),
+                    f"openspec/changes/archive/{change}/tasks.md": "## 1. Batches\n",
+                    f"openspec/changes/archive/{change}/specs/docs-site/spec.md": (
+                        "# Docs Site Specification\n"
+                    ),
+                    f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
+                    f"openspec/changes/archive/{change}/adr.md": (
+                        "# ADR Review Manifest\n"
+                    ),
+                    f"openspec/changes/archive/{change}/design.md": "## Context\n",
+                    f"openspec/changes/archive/{earlier}/proposal.md": "## Why\n",
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav,
+            {
+                "Reference": [
+                    {
+                        "Glossary": [
+                            {
+                                "Glossary: Domain Terms": (
+                                    "reference/glossary/domain.md"
+                                )
+                            },
+                            {
+                                "Glossary: Technical Terms": (
+                                    "reference/glossary/technical.md"
+                                )
+                            },
+                        ]
+                    },
+                    {
+                        "ADRs": [
+                            {
+                                "ADR-0001: Serve experiments through read-only references": (
+                                    "reference/adr/"
+                                    "0001-serve-experiments-via-readonly-store-references.md"
+                                )
+                            },
+                            {
+                                "ADR-0002: DUNE incubation with HSF endorsement trigger": (
+                                    "reference/adr/"
+                                    "0002-dune-incubation-with-hsf-endorsement-trigger.md"
+                                )
+                            },
+                        ]
+                    },
+                    {
+                        "Specifications": [
+                            {
+                                "Docs Site Specification": (
+                                    "reference/openspec/specs/docs-site/spec.md"
+                                )
+                            },
+                            {
+                                "Store Identity Specification": (
+                                    "reference/openspec/specs/store-identity/spec.md"
+                                )
+                            },
+                        ]
+                    },
+                    {
+                        "Change Archive": [
+                            {
+                                earlier: [
+                                    {
+                                        f"Proposal — {earlier}": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{earlier}/proposal.md"
+                                        )
+                                    }
+                                ]
+                            },
+                            {
+                                change: [
+                                    {
+                                        f"Proposal — {change}": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{change}/proposal.md"
+                                        )
+                                    },
+                                    {
+                                        f"Design — {change}": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{change}/design.md"
+                                        )
+                                    },
+                                    {
+                                        "ADR Review Manifest": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{change}/adr.md"
+                                        )
+                                    },
+                                    {
+                                        f"Tasks — {change}": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{change}/tasks.md"
+                                        )
+                                    },
+                                    {
+                                        "Docs Site Specification": (
+                                            f"reference/openspec/changes/archive/"
+                                            f"{change}/specs/docs-site/spec.md"
+                                        )
+                                    },
+                                ]
+                            },
+                        ]
+                    },
+                ]
+            },
+        )
+
+    def test_adds_no_front_matter_to_any_staged_file(self):
+        files = {
+            "glossary/domain.md": "# Glossary: Domain Terms\n",
+            "adr/0001-serve-experiments-via-readonly-store-references.md": (
+                "# ADR-0001: Serve experiments through read-only references\n"
+            ),
+            "openspec/specs/docs-site/spec.md": "# Docs Site Specification\n",
+            "openspec/changes/archive/2026-11-20-modernize-docs-site-theme/proposal.md": (
+                "## Why\n"
+            ),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(Path(tmp), files)
+            docs_site.derive_reference_nav(staging)
+            for relative, text in files.items():
+                staged = staging / "reference" / relative
+                self.assertEqual(staged.read_text(encoding="utf-8"), text)
 
 
 if __name__ == "__main__":

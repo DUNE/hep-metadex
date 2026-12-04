@@ -1,11 +1,19 @@
 """Maintainer toolchain entry point for the hep-metadex documentation site.
 
-Stages ``docs/`` into a scratch ``.site-src/`` tree, rewriting every
-out-of-tree relative link (any inline link whose target begins with
-``../``) to an absolute GitHub blob URL derived from the ``repo_url``
-setting of the committed ``zensical.toml``, then drives Zensical against
-a derived config so the strict build sees only in-tree pages and
-external links.
+Stages ``docs/`` plus the four reference roots (``glossary/``, ``adr/``,
+``openspec/specs/``, ``openspec/changes/archive/`` — the archive at the
+canonical planning artifacts only) into a scratch ``.site-src/`` tree,
+the reference content mirroring repository paths under ``reference/``,
+and rewrites every out-of-tree relative link (any inline link whose
+target begins with ``../``) by the two-tier rule — targets under the
+in-site reference roots resolve to the staged ``reference/`` pages,
+``docs/`` targets resolve to the staged docs pages, and every other
+target becomes an absolute GitHub blob URL derived from the
+``repo_url`` setting of the committed ``zensical.toml`` — then derives a
+Reference navigation section over the staged reference pages and drives
+Zensical against a derived config whose nav carries the committed docs
+sections plus that appended Reference section, so the strict build sees
+only pages, links, and navigation it can resolve.
 
 Usage (from the repository root):
 
@@ -16,6 +24,7 @@ Usage (from the repository root):
 import argparse
 import copy
 import math
+import posixpath
 import re
 import shutil
 import subprocess
@@ -32,10 +41,51 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # An inline Markdown link whose target escapes the docs tree, with an
 # optional trailing #fragment.
 _OUT_OF_TREE_LINK = re.compile(r"\]\((\.\./[^)\s]+?)(#[^)\s]*)?\)")
-_LEADING_PARENT_DIRS = re.compile(r"^(?:\.\./)+")
 # A fenced code block delimiter: ``` (optionally indented up to three
 # spaces, optionally with an info string after the backticks).
 _FENCE_LINE = re.compile(r"^\s{0,3}```")
+# The repository roots whose content stages as site pages under
+# reference/, mirroring repository paths (design D1). A link target
+# resolved against the page's repository path lands on the staged-page
+# tier under one of these roots, on the staged docs page under docs/,
+# and on the GitHub tier anywhere else (design D3).
+_IN_SITE_ROOTS = (
+    "glossary/",
+    "adr/",
+    "openspec/specs/",
+    "openspec/changes/archive/",
+)
+_DOCS_ROOT = "docs/"
+_REFERENCE_PREFIX = "reference/"
+# Markdown companions that stay unstaged in every reference root (design
+# D2): council notes and glossary-reference companions are process
+# scaffolding, not evaluator-facing pages.
+_UNSTAGED_REFERENCE_SUFFIXES = ("council.md", "glossary-reference.md")
+# The backward-compatible rewrite entry point predates page-path
+# parameterization; it serves docs pages, which all sit at the top of
+# docs/, so their repository directory is always plain "docs".
+_FLAT_DOCS_PAGE = "docs/index.md"
+_ARCHIVE_REPO_DIR = "openspec/changes/archive"
+_ARCHIVE_REPO_PREFIX = _ARCHIVE_REPO_DIR + "/"
+# The nav sections the derived config appends after the committed
+# docs-only nav (design D5): each staged reference root, in order, with
+# its section title. Paths mirror the staged reference/ tree (design D1).
+_REFERENCE_NAV_SECTIONS = (
+    ("glossary", "Glossary"),
+    ("adr", "ADRs"),
+    ("openspec/specs", "Specifications"),
+    (_ARCHIVE_REPO_DIR, "Change Archive"),
+)
+# The canonical archive artifacts (design D2) in their fixed nav order,
+# with the label each takes when the page's first heading is not an H1.
+_ARCHIVE_ARTIFACT_LABELS = {
+    "proposal.md": "Proposal",
+    "design.md": "Design",
+    "adr.md": "ADR",
+    "tasks.md": "Tasks",
+}
+# An ATX heading line: 1-6 hashes, a space, then the heading text.
+_ATX_HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
 
 
 class DocsSiteError(Exception):
@@ -43,15 +93,30 @@ class DocsSiteError(Exception):
 
 
 def rewrite_out_of_tree_links(text: str, repo_url: str) -> tuple[str, int]:
-    """Rewrite every ``../``-escaping inline link to a GitHub blob URL.
+    """Rewrite a docs page's ``../``-escaping links by the two-tier rule.
 
-    Each rewritten link becomes ``{repo_url}/blob/main/{path}`` with all
-    leading ``../`` segments stripped and any ``#anchor`` fragment kept.
-    Links inside fenced code blocks are example text, not navigation, and
-    are left untouched. Returns the rewritten text and the number of
-    links rewritten.
+    Backward-compatible entry point for docs pages staged from the top
+    of ``docs/``; code that knows a page's repository path should call
+    :func:`rewrite_page_links` instead.
     """
-    blob_base = repo_url.rstrip("/") + "/blob/main"
+    return rewrite_page_links(text, repo_url, _FLAT_DOCS_PAGE)
+
+
+def rewrite_page_links(
+    text: str, repo_url: str, page_repo_path: str
+) -> tuple[str, int]:
+    """Rewrite a staged page's ``../``-escaping links by the two-tier rule.
+
+    Each escaping link's target is resolved against the page's
+    repository path and mapped (design D3): targets under the in-site
+    roots resolve to ``reference/<repo-path>``, ``docs/`` targets
+    resolve to the staged docs page, and anything else becomes
+    ``{repo_url}/blob/main/{path}``. Any ``#anchor`` fragment is kept on
+    every tier, and a link whose staged geometry already resolves it to
+    the mapped page passes through unchanged. Links inside fenced code
+    blocks are example text, not navigation, and are left untouched.
+    Returns the rewritten text and the number of links rewritten.
+    """
     lines: list[str] = []
     rewritten = 0
     in_fence = False
@@ -63,22 +128,80 @@ def rewrite_out_of_tree_links(text: str, repo_url: str) -> tuple[str, int]:
         if in_fence:
             lines.append(line)
             continue
-        new_line, count = _rewrite_line(line, blob_base)
+        new_line, count = _rewrite_line(line, page_repo_path, repo_url)
         rewritten += count
         lines.append(new_line)
     return "".join(lines), rewritten
 
 
-def _rewrite_line(line: str, blob_base: str) -> tuple[str, int]:
+def _rewrite_line(
+    line: str, page_repo_path: str, repo_url: str
+) -> tuple[str, int]:
     count = 0
 
     def replace(match: re.Match[str]) -> str:
         nonlocal count
+        target = _resolve_link_target(page_repo_path, match.group(1), repo_url)
+        if target is None:
+            return match.group(0)
         count += 1
-        target = _LEADING_PARENT_DIRS.sub("", match.group(1))
-        return f"]({blob_base}/{target}{match.group(2) or ''})"
+        return f"]({target}{match.group(2) or ''})"
 
     return _OUT_OF_TREE_LINK.sub(replace, line), count
+
+
+def _resolve_link_target(
+    page_repo_path: str, target: str, repo_url: str
+) -> str | None:
+    """Map one ``../``-escaping target to its staged or GitHub URL.
+
+    Resolves ``target`` against the page's repository directory and
+    applies the two-tier rule (design D3). Returns None when the staged
+    tree's mirrored geometry already resolves ``target`` to the mapped
+    page, so the link passes through byte-identical.
+    """
+    repo_target = _resolve_relative_target(
+        posixpath.dirname(page_repo_path), target
+    )
+    if repo_target.startswith(_IN_SITE_ROOTS):
+        staged_target = _REFERENCE_PREFIX + repo_target
+    elif repo_target.startswith(_DOCS_ROOT):
+        staged_target = repo_target[len(_DOCS_ROOT) :]
+    else:
+        return repo_url.rstrip("/") + "/blob/main/" + repo_target
+    staged_page_dir = posixpath.dirname(_staged_page_path(page_repo_path)) or "."
+    relative = posixpath.relpath(staged_target, staged_page_dir)
+    return relative if relative != target else None
+
+
+def _resolve_relative_target(page_dir: str, target: str) -> str:
+    """Resolve ``target`` against ``page_dir``, clamped at the repo root.
+
+    ``..`` segments pop one directory but never climb above the
+    repository root, so ``../../adr/x.md`` seen from ``docs/`` resolves
+    to ``adr/x.md`` — the same absorption of parent prefixes the
+    single-tier rule always applied.
+    """
+    parts = [part for part in page_dir.split("/") if part not in ("", ".")]
+    for segment in target.split("/"):
+        if segment == "..":
+            if parts:
+                parts.pop()
+        elif segment not in ("", "."):
+            parts.append(segment)
+    return "/".join(parts)
+
+
+def _staged_page_path(page_repo_path: str) -> str:
+    """Return the staged path for a page's repository path (design D1).
+
+    Docs pages stage at the staging root under their ``docs/``-relative
+    path; staged reference pages mirror their repository path under
+    ``reference/``.
+    """
+    if page_repo_path.startswith(_DOCS_ROOT):
+        return page_repo_path[len(_DOCS_ROOT) :]
+    return _REFERENCE_PREFIX + page_repo_path
 
 
 def load_config(config_path: Path) -> dict:
@@ -102,15 +225,21 @@ def load_config(config_path: Path) -> dict:
     return config
 
 
-def derive_config_text(config: dict) -> str:
+def derive_config_text(config: dict, reference_nav: dict | None = None) -> str:
     """Return a derived config whose ``docs_dir`` points at the staging tree.
 
     Every other setting passes through unchanged. The derived file lives at
     the repository root because ``docs_dir`` resolves relative to the config
-    file and Zensical rejects ``docs_dir = "."``.
+    file and Zensical rejects ``docs_dir = "."``. ``reference_nav`` — the
+    section :func:`derive_reference_nav` returns — is appended after the
+    committed nav's sections when the staged tree holds reference pages;
+    None (or omitted) leaves the nav exactly as committed.
     """
     derived = copy.deepcopy(config)
-    derived.setdefault("project", {})["docs_dir"] = DERIVED_DOCS_DIR
+    project = derived.setdefault("project", {})
+    project["docs_dir"] = DERIVED_DOCS_DIR
+    if reference_nav is not None:
+        project.setdefault("nav", []).append(reference_nav)
     return _emit_toml(derived)
 
 
@@ -185,13 +314,31 @@ def _toml_string(value: str) -> str:
     return f'"{escaped}"'
 
 
+def _stage_markdown_page(
+    source: Path, repo_path: str, target: Path, repo_url: str
+) -> int:
+    """Copy one Markdown page into the staged tree, rewriting its links.
+
+    The page's repository path drives the two-tier resolution, so docs
+    pages and reference pages share the rule (design D3). The source is
+    never modified. Returns the number of links rewritten.
+    """
+    text = source.read_text(encoding="utf-8")
+    staged, count = rewrite_page_links(text, repo_url, repo_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(staged, encoding="utf-8")
+    return count
+
+
 def stage_docs(docs_dir: Path, staging_dir: Path, repo_url: str) -> tuple[int, int]:
     """Stage the docs tree into ``staging_dir``, rewriting out-of-tree links.
 
-    The staging directory is wiped and recreated on every run so staging is
-    clean. Every file in the tree is copied; Markdown pages additionally get
-    their out-of-tree links rewritten on the way through. Returns the number
-    of pages staged and the number of links rewritten.
+    The staging directory is wiped and recreated on every run so staging
+    is clean — the single wipe of a run; the reference staging lands in
+    the same tree afterwards. Every file in the tree is copied; Markdown
+    pages additionally get their out-of-tree links rewritten on the way
+    through. Returns the number of pages staged and the number of links
+    rewritten.
     """
     if not docs_dir.is_dir():
         raise DocsSiteError(f"docs directory not found: {docs_dir}")
@@ -201,16 +348,233 @@ def stage_docs(docs_dir: Path, staging_dir: Path, repo_url: str) -> tuple[int, i
     rewritten = 0
     for source in sorted(path for path in docs_dir.rglob("*") if path.is_file()):
         target = staging_dir / source.relative_to(docs_dir)
-        target.parent.mkdir(parents=True, exist_ok=True)
         if source.suffix == ".md":
-            text = source.read_text(encoding="utf-8")
-            staged, count = rewrite_out_of_tree_links(text, repo_url)
-            target.write_text(staged, encoding="utf-8")
+            repo_path = _DOCS_ROOT + source.relative_to(docs_dir).as_posix()
+            rewritten += _stage_markdown_page(source, repo_path, target, repo_url)
             pages += 1
-            rewritten += count
         else:
+            target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
     return pages, rewritten
+
+
+def _stages_as_reference_page(name: str) -> bool:
+    """True when a reference-root file stages as a site page (design D2).
+
+    Markdown only, minus the council notes and glossary-reference
+    companions — the exclusion is one filename rule, uniform across all
+    four roots. Non-Markdown files (``.openspec.yaml`` stamps,
+    ``.gitkeep``) never stage.
+    """
+    if not name.endswith(".md"):
+        return False
+    return not name.endswith(_UNSTAGED_REFERENCE_SUFFIXES)
+
+
+def stage_reference_root(
+    source_root: Path, repo_prefix: str, staging_dir: Path, repo_url: str
+) -> tuple[int, int]:
+    """Stage one reference root into ``staging_dir`` under ``reference/``.
+
+    Pages mirror repository paths (design D1): a file at
+    ``<source_root>/rest/of/path.md`` with ``repo_prefix`` equal to the
+    root's repository path (for example ``openspec/changes/archive``)
+    stages at ``<staging_dir>/reference/<repo_prefix>/rest/of/path.md``
+    and has its escaping links rewritten from that repository path. Only
+    files named by :func:`_stages_as_reference_page` stage. A missing
+    ``source_root`` stages nothing: the real repository has all four
+    roots, so partial fakes simply skip theirs. The staging directory is
+    never wiped here — :func:`stage_docs` owns the once-per-run wipe.
+    Returns the number of pages staged and the number of links rewritten.
+    """
+    if not source_root.is_dir():
+        return 0, 0
+    pages = 0
+    rewritten = 0
+    for source in sorted(path for path in source_root.rglob("*") if path.is_file()):
+        if not _stages_as_reference_page(source.name):
+            continue
+        relative = source.relative_to(source_root).as_posix()
+        repo_path = f"{repo_prefix}/{relative}"
+        rewritten += _stage_markdown_page(
+            source, repo_path, staging_dir / _staged_page_path(repo_path), repo_url
+        )
+        pages += 1
+    return pages, rewritten
+
+
+def stage_reference_content(
+    source_roots: dict[str, Path], staging_dir: Path, repo_url: str
+) -> tuple[int, int]:
+    """Stage the reference roots into ``staging_dir`` under ``reference/``.
+
+    ``source_roots`` maps each root's repository path (for example
+    ``openspec/changes/archive``) to its source directory; roots whose
+    directory is missing stage nothing. Pages and rewrites accumulate
+    across roots for the run's summary. The staging directory is not
+    wiped — :func:`stage_docs` owns the once-per-run wipe, and this
+    driver lands the reference tree beside the staged docs pages.
+    Returns the total number of pages staged and links rewritten.
+    """
+    pages = 0
+    rewritten = 0
+    for repo_prefix, source_root in source_roots.items():
+        root_pages, root_rewritten = stage_reference_root(
+            source_root, repo_prefix, staging_dir, repo_url
+        )
+        pages += root_pages
+        rewritten += root_rewritten
+    return pages, rewritten
+
+
+def derive_reference_nav(staging_dir: Path) -> dict | None:
+    """Derive the Reference nav section from the staged reference tree.
+
+    Walks the staged ``reference/`` tree and returns the nav section the
+    derived config appends after the committed docs-only nav (design
+    D5): ``{"Reference": [Glossary, ADRs, Specifications, Change
+    Archive]}``, every staged page a titled entry whose path is relative
+    to the staging root. Subsections with no staged pages are omitted,
+    and when no reference pages staged at all the function returns None
+    so the caller appends nothing. Titles are deterministic — the page's
+    first Markdown heading when it is an H1, ``"<Artifact> —
+    <change-dir>"`` for canonical archive artifacts starting below an
+    H1 — and so is the order: flat subsections sort by staged path,
+    Change Archive groups sort by change directory with each group
+    listing proposal, design, adr, tasks, then its remaining pages by
+    staged path. Staged files are only read: titles live in the derived
+    config, never in front-matter.
+    """
+    reference_dir = staging_dir / _REFERENCE_PREFIX
+    if not reference_dir.is_dir():
+        return None
+    subsections = []
+    for repo_prefix, section_title in _REFERENCE_NAV_SECTIONS:
+        section_root = reference_dir / repo_prefix
+        if not section_root.is_dir():
+            continue
+        pages = sorted(section_root.rglob("*.md"), key=lambda path: path.as_posix())
+        if not pages:
+            continue
+        if repo_prefix == _ARCHIVE_REPO_DIR:
+            entries = _change_archive_entries(pages, staging_dir)
+        else:
+            entries = [_reference_page_entry(page, staging_dir) for page in pages]
+        subsections.append({section_title: entries})
+    if not subsections:
+        return None
+    return {"Reference": subsections}
+
+
+def _staged_nav_path(page: Path, staging_dir: Path) -> str:
+    """The page's nav path, relative to the staging root."""
+    return page.relative_to(staging_dir).as_posix()
+
+
+def _reference_page_entry(page: Path, staging_dir: Path) -> dict:
+    """One nav entry — ``{title: staged path}`` — for a staged page."""
+    staged_path = _staged_nav_path(page, staging_dir)
+    return {_reference_page_title(page, staged_path): staged_path}
+
+
+def _reference_page_title(page: Path, staged_path: str) -> str:
+    """The deterministic nav title for one staged reference page (design D5).
+
+    The page's first Markdown heading wins when it is an H1 (glossary
+    pages, ADRs, and specs all carry one); a canonical archive artifact
+    whose first heading starts below an H1 falls back to its
+    ``"<Artifact> — <change-dir-name>"`` label. A page with neither has
+    no deterministic title, so the derivation fails loudly rather than
+    publish a guessed entry.
+    """
+    title = _first_h1_title(page.read_text(encoding="utf-8"))
+    if title is not None:
+        return title
+    label = _archive_artifact_label(staged_path)
+    if label is not None:
+        return label
+    raise DocsSiteError(
+        f"cannot derive a navigation title for {staged_path} — the page has "
+        "no H1 heading and is not a canonical archive artifact"
+    )
+
+
+def _first_h1_title(text: str) -> str | None:
+    """The page's first Markdown heading's text when it is an H1, else None.
+
+    Heading-like lines inside fenced code blocks are code text, not
+    headings, so fences are skipped exactly as the link rewriter skips
+    them. The first heading decides: when it starts below an H1 the page
+    has no H1 title, even if a ``#`` line appears later.
+    """
+    in_fence = False
+    for line in text.splitlines():
+        if _FENCE_LINE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = _ATX_HEADING.match(line)
+        if match is None:
+            continue
+        if len(match.group(1)) == 1:
+            return match.group(2).strip()
+        return None
+    return None
+
+
+def _archive_artifact_label(staged_path: str) -> str | None:
+    """The ``"<Artifact> — <change-dir>"`` label, or None outside the rule.
+
+    Applies only to the canonical archive artifacts (design D2) sitting
+    directly inside an archived change's directory.
+    """
+    repo_path = staged_path[len(_REFERENCE_PREFIX) :]
+    if not repo_path.startswith(_ARCHIVE_REPO_PREFIX):
+        return None
+    change_dir, separator, remainder = repo_path[len(_ARCHIVE_REPO_PREFIX) :].partition(
+        "/"
+    )
+    if not separator:
+        return None
+    label = _ARCHIVE_ARTIFACT_LABELS.get(remainder)
+    if label is None:
+        return None
+    return f"{label} — {change_dir}"
+
+
+def _change_archive_entries(pages: list[Path], staging_dir: Path) -> list[dict]:
+    """The Change Archive subsection: one group per archived change.
+
+    Groups sort by change-directory name; within a group the canonical
+    artifacts come in proposal, design, adr, tasks order, then every
+    other page (the spec deltas) by staged path — three nesting levels
+    under Change Archive: section, change group, page entries.
+    """
+    groups: dict[str, list[tuple[int, Path]]] = {}
+    for page in pages:
+        staged_path = _staged_nav_path(page, staging_dir)
+        repo_path = staged_path[len(_REFERENCE_PREFIX) :]
+        change_dir, _, remainder = repo_path[len(_ARCHIVE_REPO_PREFIX) :].partition("/")
+        rank = (
+            tuple(_ARCHIVE_ARTIFACT_LABELS).index(remainder)
+            if remainder in _ARCHIVE_ARTIFACT_LABELS
+            else len(_ARCHIVE_ARTIFACT_LABELS)
+        )
+        groups.setdefault(change_dir, []).append((rank, page))
+    entries = []
+    for change_dir in sorted(groups):
+        ordered = sorted(
+            groups[change_dir], key=lambda item: (item[0], item[1].as_posix())
+        )
+        entries.append(
+            {
+                change_dir: [
+                    _reference_page_entry(page, staging_dir) for _, page in ordered
+                ]
+            }
+        )
+    return entries
 
 
 def _resolve_zensical(repo_root: Path) -> str:
@@ -232,7 +596,8 @@ def main(argv: list[str] | None = None) -> int:
         prog="tools/docs_site.py",
         description=(
             "Build or preview the documentation site from a staged copy of docs/ "
-            "with out-of-tree links rewritten to GitHub URLs."
+            "and the reference roots, with out-of-tree links resolved by the "
+            "two-tier rule (staged reference pages or GitHub URLs)."
         ),
     )
     subcommands = parser.add_subparsers(dest="command", required=True)
@@ -251,20 +616,29 @@ def main(argv: list[str] | None = None) -> int:
         project = config["project"]
         repo_url = project["repo_url"]
         docs_dir = REPO_ROOT / project.get("docs_dir", "docs")
-        pages, rewritten = stage_docs(
+        docs_pages, docs_rewritten = stage_docs(
             docs_dir, REPO_ROOT / STAGING_DIR_NAME, repo_url
         )
+        reference_pages, reference_rewritten = stage_reference_content(
+            {root.rstrip("/"): REPO_ROOT / root for root in _IN_SITE_ROOTS},
+            REPO_ROOT / STAGING_DIR_NAME,
+            repo_url,
+        )
+        reference_nav = derive_reference_nav(REPO_ROOT / STAGING_DIR_NAME)
         (REPO_ROOT / DERIVED_CONFIG_NAME).write_text(
-            derive_config_text(config), encoding="utf-8"
+            derive_config_text(config, reference_nav), encoding="utf-8"
         )
         zensical = _resolve_zensical(REPO_ROOT)
     except DocsSiteError as error:
         print(f"docs_site: {error}", file=sys.stderr)
         return 1
 
+    links = docs_rewritten + reference_rewritten
     print(
-        f"Staged {pages} page{'s' if pages != 1 else ''} into {STAGING_DIR_NAME}/ "
-        f"with {rewritten} out-of-tree link{'s' if rewritten != 1 else ''} rewritten."
+        f"Staged {docs_pages} docs page{'s' if docs_pages != 1 else ''} and "
+        f"{reference_pages} reference page{'s' if reference_pages != 1 else ''} "
+        f"into {STAGING_DIR_NAME}/ with {links} "
+        f"out-of-tree link{'s' if links != 1 else ''} rewritten."
     )
 
     command = [zensical, args.command]
