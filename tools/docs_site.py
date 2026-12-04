@@ -1,14 +1,17 @@
 """Maintainer toolchain entry point for the hep-metadex documentation site.
 
-Stages ``docs/`` into a scratch ``.site-src/`` tree, rewriting every
-out-of-tree relative link (any inline link whose target begins with
-``../``) by the two-tier rule — targets under the in-site reference
-roots (``glossary/``, ``adr/``, ``openspec/specs/``,
-``openspec/changes/archive/``) resolve to the staged ``reference/``
-pages, while every other target becomes an absolute GitHub blob URL
-derived from the ``repo_url`` setting of the committed
-``zensical.toml`` — then drives Zensical against a derived config so
-the strict build sees only pages and links it can resolve.
+Stages ``docs/`` plus the four reference roots (``glossary/``, ``adr/``,
+``openspec/specs/``, ``openspec/changes/archive/`` — the archive at the
+canonical planning artifacts only) into a scratch ``.site-src/`` tree,
+the reference content mirroring repository paths under ``reference/``,
+and rewrites every out-of-tree relative link (any inline link whose
+target begins with ``../``) by the two-tier rule — targets under the
+in-site reference roots resolve to the staged ``reference/`` pages,
+``docs/`` targets resolve to the staged docs pages, and every other
+target becomes an absolute GitHub blob URL derived from the
+``repo_url`` setting of the committed ``zensical.toml`` — then drives
+Zensical against a derived config so the strict build sees only pages
+and links it can resolve.
 
 Usage (from the repository root):
 
@@ -52,6 +55,10 @@ _IN_SITE_ROOTS = (
 )
 _DOCS_ROOT = "docs/"
 _REFERENCE_PREFIX = "reference/"
+# Markdown companions that stay unstaged in every reference root (design
+# D2): council notes and glossary-reference companions are process
+# scaffolding, not evaluator-facing pages.
+_UNSTAGED_REFERENCE_SUFFIXES = ("council.md", "glossary-reference.md")
 # The backward-compatible rewrite entry point predates page-path
 # parameterization; it serves docs pages, which all sit at the top of
 # docs/, so their repository directory is always plain "docs".
@@ -278,13 +285,31 @@ def _toml_string(value: str) -> str:
     return f'"{escaped}"'
 
 
+def _stage_markdown_page(
+    source: Path, repo_path: str, target: Path, repo_url: str
+) -> int:
+    """Copy one Markdown page into the staged tree, rewriting its links.
+
+    The page's repository path drives the two-tier resolution, so docs
+    pages and reference pages share the rule (design D3). The source is
+    never modified. Returns the number of links rewritten.
+    """
+    text = source.read_text(encoding="utf-8")
+    staged, count = rewrite_page_links(text, repo_url, repo_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(staged, encoding="utf-8")
+    return count
+
+
 def stage_docs(docs_dir: Path, staging_dir: Path, repo_url: str) -> tuple[int, int]:
     """Stage the docs tree into ``staging_dir``, rewriting out-of-tree links.
 
-    The staging directory is wiped and recreated on every run so staging is
-    clean. Every file in the tree is copied; Markdown pages additionally get
-    their out-of-tree links rewritten on the way through. Returns the number
-    of pages staged and the number of links rewritten.
+    The staging directory is wiped and recreated on every run so staging
+    is clean — the single wipe of a run; the reference staging lands in
+    the same tree afterwards. Every file in the tree is copied; Markdown
+    pages additionally get their out-of-tree links rewritten on the way
+    through. Returns the number of pages staged and the number of links
+    rewritten.
     """
     if not docs_dir.is_dir():
         raise DocsSiteError(f"docs directory not found: {docs_dir}")
@@ -294,16 +319,82 @@ def stage_docs(docs_dir: Path, staging_dir: Path, repo_url: str) -> tuple[int, i
     rewritten = 0
     for source in sorted(path for path in docs_dir.rglob("*") if path.is_file()):
         target = staging_dir / source.relative_to(docs_dir)
-        target.parent.mkdir(parents=True, exist_ok=True)
         if source.suffix == ".md":
-            text = source.read_text(encoding="utf-8")
             repo_path = _DOCS_ROOT + source.relative_to(docs_dir).as_posix()
-            staged, count = rewrite_page_links(text, repo_url, repo_path)
-            target.write_text(staged, encoding="utf-8")
+            rewritten += _stage_markdown_page(source, repo_path, target, repo_url)
             pages += 1
-            rewritten += count
         else:
+            target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
+    return pages, rewritten
+
+
+def _stages_as_reference_page(name: str) -> bool:
+    """True when a reference-root file stages as a site page (design D2).
+
+    Markdown only, minus the council notes and glossary-reference
+    companions — the exclusion is one filename rule, uniform across all
+    four roots. Non-Markdown files (``.openspec.yaml`` stamps,
+    ``.gitkeep``) never stage.
+    """
+    if not name.endswith(".md"):
+        return False
+    return not name.endswith(_UNSTAGED_REFERENCE_SUFFIXES)
+
+
+def stage_reference_root(
+    source_root: Path, repo_prefix: str, staging_dir: Path, repo_url: str
+) -> tuple[int, int]:
+    """Stage one reference root into ``staging_dir`` under ``reference/``.
+
+    Pages mirror repository paths (design D1): a file at
+    ``<source_root>/rest/of/path.md`` with ``repo_prefix`` equal to the
+    root's repository path (for example ``openspec/changes/archive``)
+    stages at ``<staging_dir>/reference/<repo_prefix>/rest/of/path.md``
+    and has its escaping links rewritten from that repository path. Only
+    files named by :func:`_stages_as_reference_page` stage. A missing
+    ``source_root`` stages nothing: the real repository has all four
+    roots, so partial fakes simply skip theirs. The staging directory is
+    never wiped here — :func:`stage_docs` owns the once-per-run wipe.
+    Returns the number of pages staged and the number of links rewritten.
+    """
+    if not source_root.is_dir():
+        return 0, 0
+    pages = 0
+    rewritten = 0
+    for source in sorted(path for path in source_root.rglob("*") if path.is_file()):
+        if not _stages_as_reference_page(source.name):
+            continue
+        relative = source.relative_to(source_root).as_posix()
+        repo_path = f"{repo_prefix}/{relative}"
+        rewritten += _stage_markdown_page(
+            source, repo_path, staging_dir / _staged_page_path(repo_path), repo_url
+        )
+        pages += 1
+    return pages, rewritten
+
+
+def stage_reference_content(
+    source_roots: dict[str, Path], staging_dir: Path, repo_url: str
+) -> tuple[int, int]:
+    """Stage the reference roots into ``staging_dir`` under ``reference/``.
+
+    ``source_roots`` maps each root's repository path (for example
+    ``openspec/changes/archive``) to its source directory; roots whose
+    directory is missing stage nothing. Pages and rewrites accumulate
+    across roots for the run's summary. The staging directory is not
+    wiped — :func:`stage_docs` owns the once-per-run wipe, and this
+    driver lands the reference tree beside the staged docs pages.
+    Returns the total number of pages staged and links rewritten.
+    """
+    pages = 0
+    rewritten = 0
+    for repo_prefix, source_root in source_roots.items():
+        root_pages, root_rewritten = stage_reference_root(
+            source_root, repo_prefix, staging_dir, repo_url
+        )
+        pages += root_pages
+        rewritten += root_rewritten
     return pages, rewritten
 
 
@@ -326,8 +417,8 @@ def main(argv: list[str] | None = None) -> int:
         prog="tools/docs_site.py",
         description=(
             "Build or preview the documentation site from a staged copy of docs/ "
-            "with out-of-tree links resolved by the two-tier rule "
-            "(staged reference pages or GitHub URLs)."
+            "and the reference roots, with out-of-tree links resolved by the "
+            "two-tier rule (staged reference pages or GitHub URLs)."
         ),
     )
     subcommands = parser.add_subparsers(dest="command", required=True)
@@ -346,8 +437,13 @@ def main(argv: list[str] | None = None) -> int:
         project = config["project"]
         repo_url = project["repo_url"]
         docs_dir = REPO_ROOT / project.get("docs_dir", "docs")
-        pages, rewritten = stage_docs(
+        docs_pages, docs_rewritten = stage_docs(
             docs_dir, REPO_ROOT / STAGING_DIR_NAME, repo_url
+        )
+        reference_pages, reference_rewritten = stage_reference_content(
+            {root.rstrip("/"): REPO_ROOT / root for root in _IN_SITE_ROOTS},
+            REPO_ROOT / STAGING_DIR_NAME,
+            repo_url,
         )
         (REPO_ROOT / DERIVED_CONFIG_NAME).write_text(
             derive_config_text(config), encoding="utf-8"
@@ -357,9 +453,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"docs_site: {error}", file=sys.stderr)
         return 1
 
+    links = docs_rewritten + reference_rewritten
     print(
-        f"Staged {pages} page{'s' if pages != 1 else ''} into {STAGING_DIR_NAME}/ "
-        f"with {rewritten} out-of-tree link{'s' if rewritten != 1 else ''} rewritten."
+        f"Staged {docs_pages} docs page{'s' if docs_pages != 1 else ''} and "
+        f"{reference_pages} reference page{'s' if reference_pages != 1 else ''} "
+        f"into {STAGING_DIR_NAME}/ with {links} "
+        f"out-of-tree link{'s' if links != 1 else ''} rewritten."
     )
 
     command = [zensical, args.command]
