@@ -2,10 +2,13 @@
 
 Stages ``docs/`` into a scratch ``.site-src/`` tree, rewriting every
 out-of-tree relative link (any inline link whose target begins with
-``../``) to an absolute GitHub blob URL derived from the ``repo_url``
-setting of the committed ``zensical.toml``, then drives Zensical against
-a derived config so the strict build sees only in-tree pages and
-external links.
+``../``) by the two-tier rule — targets under the in-site reference
+roots (``glossary/``, ``adr/``, ``openspec/specs/``,
+``openspec/changes/archive/``) resolve to the staged ``reference/``
+pages, while every other target becomes an absolute GitHub blob URL
+derived from the ``repo_url`` setting of the committed
+``zensical.toml`` — then drives Zensical against a derived config so
+the strict build sees only pages and links it can resolve.
 
 Usage (from the repository root):
 
@@ -16,6 +19,7 @@ Usage (from the repository root):
 import argparse
 import copy
 import math
+import posixpath
 import re
 import shutil
 import subprocess
@@ -32,10 +36,26 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # An inline Markdown link whose target escapes the docs tree, with an
 # optional trailing #fragment.
 _OUT_OF_TREE_LINK = re.compile(r"\]\((\.\./[^)\s]+?)(#[^)\s]*)?\)")
-_LEADING_PARENT_DIRS = re.compile(r"^(?:\.\./)+")
 # A fenced code block delimiter: ``` (optionally indented up to three
 # spaces, optionally with an info string after the backticks).
 _FENCE_LINE = re.compile(r"^\s{0,3}```")
+# The repository roots whose content stages as site pages under
+# reference/, mirroring repository paths (design D1). A link target
+# resolved against the page's repository path lands on the staged-page
+# tier under one of these roots, on the staged docs page under docs/,
+# and on the GitHub tier anywhere else (design D3).
+_IN_SITE_ROOTS = (
+    "glossary/",
+    "adr/",
+    "openspec/specs/",
+    "openspec/changes/archive/",
+)
+_DOCS_ROOT = "docs/"
+_REFERENCE_PREFIX = "reference/"
+# The backward-compatible rewrite entry point predates page-path
+# parameterization; it serves docs pages, which all sit at the top of
+# docs/, so their repository directory is always plain "docs".
+_FLAT_DOCS_PAGE = "docs/index.md"
 
 
 class DocsSiteError(Exception):
@@ -43,15 +63,30 @@ class DocsSiteError(Exception):
 
 
 def rewrite_out_of_tree_links(text: str, repo_url: str) -> tuple[str, int]:
-    """Rewrite every ``../``-escaping inline link to a GitHub blob URL.
+    """Rewrite a docs page's ``../``-escaping links by the two-tier rule.
 
-    Each rewritten link becomes ``{repo_url}/blob/main/{path}`` with all
-    leading ``../`` segments stripped and any ``#anchor`` fragment kept.
-    Links inside fenced code blocks are example text, not navigation, and
-    are left untouched. Returns the rewritten text and the number of
-    links rewritten.
+    Backward-compatible entry point for docs pages staged from the top
+    of ``docs/``; code that knows a page's repository path should call
+    :func:`rewrite_page_links` instead.
     """
-    blob_base = repo_url.rstrip("/") + "/blob/main"
+    return rewrite_page_links(text, repo_url, _FLAT_DOCS_PAGE)
+
+
+def rewrite_page_links(
+    text: str, repo_url: str, page_repo_path: str
+) -> tuple[str, int]:
+    """Rewrite a staged page's ``../``-escaping links by the two-tier rule.
+
+    Each escaping link's target is resolved against the page's
+    repository path and mapped (design D3): targets under the in-site
+    roots resolve to ``reference/<repo-path>``, ``docs/`` targets
+    resolve to the staged docs page, and anything else becomes
+    ``{repo_url}/blob/main/{path}``. Any ``#anchor`` fragment is kept on
+    every tier, and a link whose staged geometry already resolves it to
+    the mapped page passes through unchanged. Links inside fenced code
+    blocks are example text, not navigation, and are left untouched.
+    Returns the rewritten text and the number of links rewritten.
+    """
     lines: list[str] = []
     rewritten = 0
     in_fence = False
@@ -63,22 +98,80 @@ def rewrite_out_of_tree_links(text: str, repo_url: str) -> tuple[str, int]:
         if in_fence:
             lines.append(line)
             continue
-        new_line, count = _rewrite_line(line, blob_base)
+        new_line, count = _rewrite_line(line, page_repo_path, repo_url)
         rewritten += count
         lines.append(new_line)
     return "".join(lines), rewritten
 
 
-def _rewrite_line(line: str, blob_base: str) -> tuple[str, int]:
+def _rewrite_line(
+    line: str, page_repo_path: str, repo_url: str
+) -> tuple[str, int]:
     count = 0
 
     def replace(match: re.Match[str]) -> str:
         nonlocal count
+        target = _resolve_link_target(page_repo_path, match.group(1), repo_url)
+        if target is None:
+            return match.group(0)
         count += 1
-        target = _LEADING_PARENT_DIRS.sub("", match.group(1))
-        return f"]({blob_base}/{target}{match.group(2) or ''})"
+        return f"]({target}{match.group(2) or ''})"
 
     return _OUT_OF_TREE_LINK.sub(replace, line), count
+
+
+def _resolve_link_target(
+    page_repo_path: str, target: str, repo_url: str
+) -> str | None:
+    """Map one ``../``-escaping target to its staged or GitHub URL.
+
+    Resolves ``target`` against the page's repository directory and
+    applies the two-tier rule (design D3). Returns None when the staged
+    tree's mirrored geometry already resolves ``target`` to the mapped
+    page, so the link passes through byte-identical.
+    """
+    repo_target = _resolve_relative_target(
+        posixpath.dirname(page_repo_path), target
+    )
+    if repo_target.startswith(_IN_SITE_ROOTS):
+        staged_target = _REFERENCE_PREFIX + repo_target
+    elif repo_target.startswith(_DOCS_ROOT):
+        staged_target = repo_target[len(_DOCS_ROOT) :]
+    else:
+        return repo_url.rstrip("/") + "/blob/main/" + repo_target
+    staged_page_dir = posixpath.dirname(_staged_page_path(page_repo_path)) or "."
+    relative = posixpath.relpath(staged_target, staged_page_dir)
+    return relative if relative != target else None
+
+
+def _resolve_relative_target(page_dir: str, target: str) -> str:
+    """Resolve ``target`` against ``page_dir``, clamped at the repo root.
+
+    ``..`` segments pop one directory but never climb above the
+    repository root, so ``../../adr/x.md`` seen from ``docs/`` resolves
+    to ``adr/x.md`` — the same absorption of parent prefixes the
+    single-tier rule always applied.
+    """
+    parts = [part for part in page_dir.split("/") if part not in ("", ".")]
+    for segment in target.split("/"):
+        if segment == "..":
+            if parts:
+                parts.pop()
+        elif segment not in ("", "."):
+            parts.append(segment)
+    return "/".join(parts)
+
+
+def _staged_page_path(page_repo_path: str) -> str:
+    """Return the staged path for a page's repository path (design D1).
+
+    Docs pages stage at the staging root under their ``docs/``-relative
+    path; staged reference pages mirror their repository path under
+    ``reference/``.
+    """
+    if page_repo_path.startswith(_DOCS_ROOT):
+        return page_repo_path[len(_DOCS_ROOT) :]
+    return _REFERENCE_PREFIX + page_repo_path
 
 
 def load_config(config_path: Path) -> dict:
@@ -204,7 +297,8 @@ def stage_docs(docs_dir: Path, staging_dir: Path, repo_url: str) -> tuple[int, i
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.suffix == ".md":
             text = source.read_text(encoding="utf-8")
-            staged, count = rewrite_out_of_tree_links(text, repo_url)
+            repo_path = _DOCS_ROOT + source.relative_to(docs_dir).as_posix()
+            staged, count = rewrite_page_links(text, repo_url, repo_path)
             target.write_text(staged, encoding="utf-8")
             pages += 1
             rewritten += count
@@ -232,7 +326,8 @@ def main(argv: list[str] | None = None) -> int:
         prog="tools/docs_site.py",
         description=(
             "Build or preview the documentation site from a staged copy of docs/ "
-            "with out-of-tree links rewritten to GitHub URLs."
+            "with out-of-tree links resolved by the two-tier rule "
+            "(staged reference pages or GitHub URLs)."
         ),
     )
     subcommands = parser.add_subparsers(dest="command", required=True)

@@ -25,14 +25,59 @@ REPO_URL = "https://github.com/DUNE/hep-metadex"
 
 
 class RewriteOutOfTreeLinksTest(unittest.TestCase):
-    def test_rewrites_out_of_tree_link_to_github_blob_url(self):
+    def test_resolves_glossary_link_to_the_staged_reference_page(self):
         rewritten, _ = docs_site.rewrite_out_of_tree_links(
             "See the [domain glossary](../glossary/domain.md) for terms.", REPO_URL
         )
         self.assertEqual(
             rewritten,
-            "See the [domain glossary]"
-            "(https://github.com/DUNE/hep-metadex/blob/main/glossary/domain.md) for terms.",
+            "See the [domain glossary](reference/glossary/domain.md) for terms.",
+        )
+
+    def test_resolves_adr_link_to_the_staged_reference_page(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "See [ADR-0007](../adr/0007-publish-zensical-docs-site-on-github-pages.md).",
+            REPO_URL,
+        )
+        self.assertEqual(
+            rewritten,
+            "See [ADR-0007]"
+            "(reference/adr/0007-publish-zensical-docs-site-on-github-pages.md).",
+        )
+
+    def test_resolves_spec_link_to_the_staged_reference_page(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "The [docs-site spec](../openspec/specs/docs-site/spec.md) governs this.",
+            REPO_URL,
+        )
+        self.assertEqual(
+            rewritten,
+            "The [docs-site spec]"
+            "(reference/openspec/specs/docs-site/spec.md) governs this.",
+        )
+
+    def test_resolves_archive_link_to_the_staged_reference_page(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "See the [theme proposal]"
+            "(../openspec/changes/archive/2026-11-20-modernize-docs-site-theme/proposal.md).",
+            REPO_URL,
+        )
+        self.assertEqual(
+            rewritten,
+            "See the [theme proposal](reference/openspec/changes/archive/"
+            "2026-11-20-modernize-docs-site-theme/proposal.md).",
+        )
+
+    def test_preserves_fragment_on_staged_reference_links(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "Check [ADR-0007's status]"
+            "(../adr/0007-publish-zensical-docs-site-on-github-pages.md#status).",
+            REPO_URL,
+        )
+        self.assertEqual(
+            rewritten,
+            "Check [ADR-0007's status]"
+            "(reference/adr/0007-publish-zensical-docs-site-on-github-pages.md#status).",
         )
 
     def test_preserves_anchor_fragment_on_rewritten_link(self):
@@ -55,6 +100,30 @@ class RewriteOutOfTreeLinksTest(unittest.TestCase):
             "(https://github.com/DUNE/hep-metadex/blob/main/.github/workflows/validate.yml).",
         )
 
+    def test_keeps_non_archive_openspec_paths_on_the_github_tier(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "The [config](../openspec/config.yaml) gates every change.", REPO_URL
+        )
+        self.assertEqual(
+            rewritten,
+            "The [config](https://github.com/DUNE/hep-metadex/blob/main/"
+            "openspec/config.yaml) gates every change.",
+        )
+
+    def test_keeps_active_change_links_on_the_github_tier(self):
+        rewritten, _ = docs_site.rewrite_out_of_tree_links(
+            "This [change's design]"
+            "(../openspec/changes/publish-reference-content-in-site/design.md)"
+            " is still active.",
+            REPO_URL,
+        )
+        self.assertEqual(
+            rewritten,
+            "This [change's design](https://github.com/DUNE/hep-metadex/blob/main/"
+            "openspec/changes/publish-reference-content-in-site/design.md)"
+            " is still active.",
+        )
+
     def test_rewrites_every_link_on_a_line_with_several(self):
         rewritten, _ = docs_site.rewrite_out_of_tree_links(
             "The [spec index](../glossary/technical.md) and "
@@ -63,13 +132,13 @@ class RewriteOutOfTreeLinksTest(unittest.TestCase):
         )
         self.assertEqual(
             rewritten,
-            "The [spec index](https://github.com/DUNE/hep-metadex/blob/main/glossary/technical.md) and "
+            "The [spec index](reference/glossary/technical.md) and "
             "[ADR-0003]"
-            "(https://github.com/DUNE/hep-metadex/blob/main/"
-            "adr/0003-fenced-gherkin-single-source-validation-gate.md) both apply.",
+            "(reference/adr/0003-fenced-gherkin-single-source-validation-gate.md)"
+            " both apply.",
         )
 
-    def test_strips_all_parent_prefixes_from_nested_targets(self):
+    def test_resolves_multi_parent_prefixes_to_the_staged_reference_page(self):
         rewritten, _ = docs_site.rewrite_out_of_tree_links(
             "See [ADR-0001](../../adr/0001-serve-experiments-via-readonly-store-references.md).",
             REPO_URL,
@@ -77,8 +146,7 @@ class RewriteOutOfTreeLinksTest(unittest.TestCase):
         self.assertEqual(
             rewritten,
             "See [ADR-0001]"
-            "(https://github.com/DUNE/hep-metadex/blob/main/"
-            "adr/0001-serve-experiments-via-readonly-store-references.md).",
+            "(reference/adr/0001-serve-experiments-via-readonly-store-references.md).",
         )
 
     def test_leaves_in_tree_relative_links_untouched(self):
@@ -98,13 +166,12 @@ class RewriteOutOfTreeLinksTest(unittest.TestCase):
 
     def test_uses_repo_url_ending_in_slash_without_doubling_it(self):
         rewritten, _ = docs_site.rewrite_out_of_tree_links(
-            "See the [domain glossary](../glossary/domain.md) for terms.",
+            "See the [README](../README.md).",
             "https://github.com/DUNE/hep-metadex/",
         )
         self.assertEqual(
             rewritten,
-            "See the [domain glossary]"
-            "(https://github.com/DUNE/hep-metadex/blob/main/glossary/domain.md) for terms.",
+            "See the [README](https://github.com/DUNE/hep-metadex/blob/main/README.md).",
         )
 
     def test_leaves_links_inside_fenced_code_blocks_untouched(self):
@@ -126,6 +193,71 @@ class RewriteOutOfTreeLinksTest(unittest.TestCase):
         )
         _, count = docs_site.rewrite_out_of_tree_links(text, REPO_URL)
         self.assertEqual(count, 3)
+
+
+class RewritePageLinksTest(unittest.TestCase):
+    """Two-tier resolution for staged reference pages.
+
+    Staged reference pages mirror repository paths under ``reference/``,
+    so a link whose relative target resolves inside that subtree already
+    reaches the right staged page and passes through untouched, while a
+    link that escapes it resolves by the same two-tier rule as a docs
+    page's links (design D3).
+    """
+
+    def test_resolves_escaping_readme_link_to_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "Start with the [README](../../README.md).",
+            REPO_URL,
+            "adr/0007-publish-zensical-docs-site-on-github-pages.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "Start with the [README]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/README.md).",
+        )
+        self.assertEqual(count, 1)
+
+    def test_resolves_escaping_docs_link_to_the_staged_docs_page(self):
+        rewritten, _ = docs_site.rewrite_page_links(
+            "See [setup](../docs/setup.md).",
+            REPO_URL,
+            "adr/0007-publish-zensical-docs-site-on-github-pages.md",
+        )
+        self.assertEqual(rewritten, "See [setup](../../setup.md).")
+
+    def test_resolves_escaping_in_site_link_to_the_staged_reference_page(self):
+        rewritten, _ = docs_site.rewrite_page_links(
+            "See the [domain glossary](../../glossary/domain.md).",
+            REPO_URL,
+            "adr/0007-publish-zensical-docs-site-on-github-pages.md",
+        )
+        self.assertEqual(
+            rewritten, "See the [domain glossary](../glossary/domain.md)."
+        )
+
+    def test_passes_geometry_preserving_links_through_unrewritten(self):
+        text = (
+            "ADR-0005 [distributes the gate]"
+            "(../adr/0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md).\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "glossary/technical.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_leaves_fenced_links_untouched_on_staged_pages(self):
+        text = (
+            "```text\n"
+            "see [the README](../../README.md)\n"
+            "```\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "glossary/technical.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
 
 
 class LoadConfigTest(unittest.TestCase):
@@ -355,10 +487,7 @@ class StageDocsTest(unittest.TestCase):
             staging = root / ".site-src"
             docs_site.stage_docs(docs, staging, REPO_URL)
             staged = (staging / "usage.md").read_text(encoding="utf-8")
-            self.assertIn(
-                "(https://github.com/DUNE/hep-metadex/blob/main/glossary/domain.md)",
-                staged,
-            )
+            self.assertIn("(reference/glossary/domain.md)", staged)
             self.assertEqual(source.read_text(encoding="utf-8"), source_text)
 
     def test_reports_pages_staged_and_links_rewritten(self):
