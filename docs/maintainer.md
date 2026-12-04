@@ -42,9 +42,9 @@ manifest when syncing with the template:
 | `openspec/config.yaml` | Active `context` block (tech stack, conventional commits, HEP domain, subagent routing) and all stage rules enabled | Project-specific configuration; designated customization point |
 | `openspec/schemas/intent-driven/templates/spec.md` | "business rule" placeholders changed to "domain rule" | This is a high-energy physics domain, not a business domain; the local schema copy is the designated customization point |
 | `.agents/skills/glossary/` | `glossary/business.md` convention renamed to `glossary/domain.md` (SKILL.md, README.md) | HEP domain terms should not be filed under a "business" label; **this is a fork of a vendored skill** |
-| `.agents/skills/openspec-git-discipline/` | The "Before propose" and "After propose" gates amended to require the `<issue-number>-<change-slug>` issue branch cut from `main` before a change's first commit | Standing policy that change work reaches `main` only by pull-request merge — **this is a fork of a vendored skill** |
+| `.agents/skills/openspec-git-discipline/` | Three amended gates — "Before propose" and "After propose" require the `<issue-number>-<change-slug>` issue branch cut from `main` before a change's first commit; "Before the implementation merge" requires the **Human review gate** (present the PR — link, checks status, change summary — and wait for merge-time user approval) — plus the consent-rule sharpening (an approved task-list merge step is not the ask), a matching Red Flag, and the task-list authoring note (#57) | Standing policy that change work reaches `main` only by pull-request merge and implementation merges only on merge-time human approval — **this is a fork of a vendored skill** |
 | `.gitignore` | Minimal local file (template ships a broader one) | Only `openspec/.cache/` and `.venv/` are needed so far |
-| `AGENTS.md` | Added a pointer to `docs/intent-prompt-guidelines.md` for intent-prompt authoring | Project-specific contributor guidance; re-apply the pointer after a template sync |
+| `AGENTS.md` | Project-specific contributor guidance: the `docs/intent-prompt-guidelines.md` pointer, the **issue branch** convention, and the **Human review gate** line | Re-apply every pointer after a template sync |
 | `LICENSE` | Full Apache-2.0 license at the repository root instead of the template's MIT `LICENSE.md` | Deliberate divergence: a cross-institution standards artifact needs the explicit patent grant and contribution terms — see [ADR-0004](../adr/0004-apache-2-license-diverging-from-template-mit.md) |
 | `.github/workflows/validate.yml` | Spec-validation CI added (the template ships no CI); distributed with the [workflow scaffolding](../glossary/technical.md) — GitHub-hosted adopters copy this file at bootstrap ([ADR-0005](../adr/0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md)) | Gates `openspec validate --all` on `valid: true`, non-strict, per [ADR-0003](../adr/0003-fenced-gherkin-single-source-validation-gate.md); the OpenSpec CLI version is pinned in the workflow |
 | `.github/ISSUE_TEMPLATE/` | Issue form added (the template ships none): the intent-material change form (`change.yml`) plus the config disabling blank issues (`config.yml`); distributed with the [workflow scaffolding](../glossary/technical.md) — GitHub-hosted adopters copy both at bootstrap ([ADR-0008](../adr/0008-route-workflow-conventions-to-kit-layers.md) routes host-conditional automation to `.github/`) | Standardizes issue authoring on the intent-material template ([#23](https://github.com/DUNE/hep-metadex/issues/23)); the form is the GitHub implementation of a host-neutral convention — repositories on other hosts replicate it natively |
@@ -68,10 +68,12 @@ manifest when syncing with the template:
   `glossary/business.md`. Re-apply the rename after updating, or merge
   upstream changes by hand.
 - **Vendored skill fork** (`.agents/skills/openspec-git-discipline/`): a
-  template sync that overwrites this directory silently reverts the two
+  template sync that overwrites this directory silently reverts the three
   amended gates ("Before propose" cuts the issue branch; "After propose"
-  opens the planning PR from it). Hand-merge upstream changes into the
-  skill and re-apply both gates after any sync.
+  opens the planning PR from it; "Before the implementation merge"
+  presents the PR at the human review gate), the consent-rule sharpening,
+  and the task-list authoring note. Hand-merge upstream changes into the
+  skill and re-apply the entire amendment surface after any sync.
 - **CLI-generated files**: never copy the template's versions of the shared
   commands and skills over the local ones — the template currently ships
   older (1.14.0) versions than the installed CLI (1.16.0) produced. Update
