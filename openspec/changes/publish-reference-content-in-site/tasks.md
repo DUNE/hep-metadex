@@ -34,8 +34,8 @@
 
 ## 4. Configuration comment and glossary rows (code zone)
 
-- [ ] 4.1 Update `zensical.toml`'s header comment: the wrapper stages the four reference roots and derives the Reference navigation; the hosting-move edit set is unchanged (`repo_url`, `site_url`, the avatar URL) (design, Migration Plan)
-- [ ] 4.2 Add the two new rows to `glossary/technical.md` — **reference content** and **two-tier link rewrite** — new rows only, no edits to existing content (user-confirmed grill decision; proposal, Glossary terms bullet)
+- [x] 4.1 Update `zensical.toml`'s header comment: the wrapper stages the four reference roots and derives the Reference navigation; the hosting-move edit set is unchanged (`repo_url`, `site_url`, the avatar URL) (design, Migration Plan) — *apply note: comment now names the four staged roots, the mirrored `.site-src/reference/` layout, the two-tier rewrite with its ADR-0014 citation, and the derived Reference nav; no settings changed*
+- [x] 4.2 Add the two new rows to `glossary/technical.md` — **reference content** and **two-tier link rewrite** — new rows only, no edits to existing content (user-confirmed grill decision; proposal, Glossary terms bullet) — *apply note: rows appended after Bootstrap command; both cite ADR-0014 where load-bearing. Known consequence, accepted per the new-rows-only rule: the pre-existing "Documentation site" row still says "out-of-tree links rewritten to GitHub URLs", which the Two-tier link rewrite row now supersedes as the current policy — flagged for a possible follow-up glossary touch-up rather than edited here*
 - [ ] 4.3 Commit the comment as `docs(site): describe reference staging in the config header comment (#48)` and the glossary rows as `docs(glossary): define reference content and two-tier link rewrite (#48)`
 
 ## 5. Strict-build verification on the enlarged site (code zone)
