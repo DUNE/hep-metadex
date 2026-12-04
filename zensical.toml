@@ -1,10 +1,15 @@
 # hep-metadex documentation site — Zensical configuration.
 #
-# The committed config points docs_dir at docs/ in place (ADR-0007).
-# Strict publishing builds run through tools/docs_site.py, which stages a
-# rewritten copy and derives its own config (docs_dir -> .site-src) so
-# out-of-tree links pass the strict gate. A hosting move edits repo_url,
-# site_url, and the theme's avatar URL here, never the docs sources.
+# The committed config points docs_dir at docs/ in place (ADR-0007) and its
+# nav covers the docs pages only. Strict publishing builds run through
+# tools/docs_site.py, which stages a rewritten copy of docs/ plus the four
+# reference roots (glossary/, adr/, openspec/specs/, openspec/changes/
+# archive/) mirrored under .site-src/reference/, rewrites out-of-tree links
+# two-tier — in-site roots resolve to the staged pages, remaining roots to
+# GitHub URLs (ADR-0014) — and derives its own config (docs_dir ->
+# .site-src, plus the generated Reference navigation) so the enlarged site
+# passes the strict gate. A hosting move edits repo_url, site_url, and the
+# theme's avatar URL here, never the docs or reference sources.
 
 [project]
 site_name = "hep-metadex"
