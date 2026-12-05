@@ -23,7 +23,7 @@
 
 ## 2. Carrier workflow (code zone)
 
-- [ ] 2.1 Via the senior-dev subagent: create `.github/workflows/agent-pin-gate.yml` — workflow name "Agent pin gate"; triggers `pull_request:`, `push: branches: [main]`, and `workflow_dispatch:`; `permissions: contents: read`; `actions/checkout@v7` (ADR-0011); one run step invoking `python3 tools/agent_pin_gate.py` — stdlib-only, so no toolchain setup and no Actions beyond the pinned checkout (design D2; spec: `agent-pin-gate`, "The gate runs on every pull request and push to main")
+- [x] 2.1 Via the senior-dev subagent: create `.github/workflows/agent-pin-gate.yml` — workflow name "Agent pin gate"; triggers `pull_request:`, `push: branches: [main]`, and `workflow_dispatch:`; `permissions: contents: read`; `actions/checkout@v7` (ADR-0011); one run step invoking `python3 tools/agent_pin_gate.py` — stdlib-only, so no toolchain setup and no Actions beyond the pinned checkout (design D2; spec: `agent-pin-gate`, "The gate runs on every pull request and push to main")
 - [ ] 2.2 Commit as `ci(gate): run the agent pin gate on pull requests and pushes to main (#68)` — the workflow only
 
 ## 3. Release-side refusal (code zone)

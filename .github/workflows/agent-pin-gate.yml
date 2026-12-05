@@ -1,0 +1,33 @@
+name: Agent pin gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Repo-local maintainer automation — never part of the workflow scaffolding
+# adopters copy (the divergence manifest records this row). Per the DUNE
+# organization's Actions policy, only actions owned by DUNE, created by
+# GitHub, or on the org allowlist may be used: this workflow uses
+# actions/checkout plus the runner's preinstalled python3, nothing else
+# (the same constraint kit-reminder.yml and release.yml record).
+# Re-evaluate after any hosting move.
+
+jobs:
+  gate:
+    name: fail on active model pins in kit-owned agent files
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        # Shallow by default: the gate scans the working tree, not
+        # history, so no fetch-depth override is needed.
+
+      - name: Run the agent pin gate
+        # The check is stdlib-only, so the runner's preinstalled python3
+        # suffices — no uv setup, no Actions beyond the pinned checkout.
+        run: python3 tools/agent_pin_gate.py
