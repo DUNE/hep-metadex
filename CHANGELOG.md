@@ -14,6 +14,14 @@ There is no Unreleased section: a kit-altering change bumps the version and
 lands its changelog entry in the same change, and the release cuts when
 that change merges to `main`.
 
+## [1.2.1] - 2026-12-05
+
+### Added
+- Adopter-owned model pinning for OpenCode (#60): kit-owned agent files ship without model pins — a frontmatter pin would override every adopter's project-local configuration — and the supported method ships as the new kit-owned harness documentation `docs/harnesses/opencode.md` (the global-versus-project configuration split, the pin workflow, the override invariant verified against OpenCode 2.4.4, variant levers, and an attributed link to NRP's published client configurations as the worked example).
+- The inert `opencode.json.example` template (#60): per-actor pin examples with placeholder provider/model IDs and `{env:VAR}` credential references — nothing uncommented except `$schema`, so a verbatim copy configures nothing. Newly kit-owned and shipped.
+- Six `KIT-MANIFEST.yaml` ownership-class entries (#60): the personal OpenCode configuration files (`opencode.json`/`opencode.jsonc`, at the repository root and under `.opencode/`) classified never-touch — never bundled, installed, or fast-forwarded — and `opencode.json.example` plus `docs/harnesses/` classified kit-owned.
+- Warning comments above the placeholder `# model:` lines in the adversarial agent files (#60): uncommenting a pin there overrides every adopter's project-local configuration; kit-owned files stay model-free.
+
 ## [1.2.0] - 2026-12-04
 
 ### Added
@@ -44,3 +52,4 @@ that change merges to `main`.
 [1.0.1]: https://github.com/DUNE/hep-metadex/releases/tag/v1.0.1
 [1.1.0]: https://github.com/DUNE/hep-metadex/releases/tag/v1.1.0
 [1.2.0]: https://github.com/DUNE/hep-metadex/releases/tag/v1.2.0
+[1.2.1]: https://github.com/DUNE/hep-metadex/releases/tag/v1.2.1
