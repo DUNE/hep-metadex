@@ -33,8 +33,8 @@
 
 ## 4. Maintainer docs and glossary (code zone)
 
-- [ ] 4.1 Via the senior-dev subagent: record the gate in `docs/maintainer.md` — a Repository Configuration bullet beside the existing ADR-0015 invariant bullet stating what the gate checks, where it runs, and what its failure means; a divergence-manifest row for `.github/workflows/agent-pin-gate.yml` plus `tools/agent_pin_gate.py` as repo-local maintainer automation that never ships; and the `release.yml` row's description gains the pre-publish pin gate (design D7; spec: `agent-pin-gate`, "Gate documentation in the maintainer guide")
-- [ ] 4.2 Add the glossary term **Agent pin gate** to `glossary/technical.md` — the gate, its carrier workflow, and its release-side refusal, repo-local and never shipped (design D7; the glossary skill's standing convention)
+- [x] 4.1 Via the senior-dev subagent: record the gate in `docs/maintainer.md` — a Repository Configuration bullet beside the existing ADR-0015 invariant bullet stating what the gate checks, where it runs, and what its failure means; a divergence-manifest row for `.github/workflows/agent-pin-gate.yml` plus `tools/agent_pin_gate.py` as repo-local maintainer automation that never ships; and the `release.yml` row's description gains the pre-publish pin gate (design D7; spec: `agent-pin-gate`, "Gate documentation in the maintainer guide")
+- [x] 4.2 Add the glossary term **Agent pin gate** to `glossary/technical.md` — the gate, its carrier workflow, and its release-side refusal, repo-local and never shipped (design D7; the glossary skill's standing convention)
 - [ ] 4.3 Commit as `docs(maintainer): record the agent pin gate beside the invariant documentation (#68)`
 
 ## 5. Verification, PR, and archive
