@@ -13,8 +13,8 @@
 
 ## 1. Protection first — gitignore (code zone)
 
-- [ ] 1.1 Via the senior-dev subagent: add four anchored `.gitignore` entries — `/opencode.json`, `/opencode.jsonc`, `.opencode/opencode.json`, `.opencode/opencode.jsonc` — under a comment naming them personal OpenCode configuration (design D8; spec: `harness-model-config`, "Adopter-owned personal configuration"); verify `git check-ignore -v` reports each path ignored
-- [ ] 1.2 Commit as `chore(build): ignore personal OpenCode configuration (#60)` — `.gitignore` only
+- [x] 1.1 Via the senior-dev subagent: add four anchored `.gitignore` entries — `/opencode.json`, `/opencode.jsonc`, `.opencode/opencode.json`, `.opencode/opencode.jsonc` — under a comment naming them personal OpenCode configuration (design D8; spec: `harness-model-config`, "Adopter-owned personal configuration"); verify `git check-ignore -v` reports each path ignored
+- [x] 1.2 Commit as `chore(build): ignore personal OpenCode configuration (#60)` — `.gitignore` only
 
 ## 2. Inert example template (code zone, kit-owned)
 
