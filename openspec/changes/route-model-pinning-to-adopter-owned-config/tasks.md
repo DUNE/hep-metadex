@@ -37,9 +37,9 @@
 
 ## 5. Site navigation (code zone, repo-local)
 
-- [ ] 5.1 Via the senior-dev subagent: add the top-level "Agent Harnesses" section to `zensical.toml`'s nav after Getting Started, containing the OpenCode page at `harnesses/opencode.md`, with titles in configuration and no page gaining front-matter (design D6; spec: `docs-site`, "Site landing page and full navigation")
-- [ ] 5.2 Verify locally: `uv run tools/docs_site.py build` exits strict-green, the derived `.site-src.toml` carries the section after Getting Started, and the built `site/` output shows the Agent Harnesses sidebar section with the OpenCode entry covering all eight pages (spec: `docs-site`, "Harness pages group under the Agent Harnesses section", "No docs page is dropped from navigation")
-- [ ] 5.3 Commit as `docs(site): add the Agent Harnesses section (#60)`
+- [x] 5.1 Via the senior-dev subagent: add the top-level "Agent Harnesses" section to `zensical.toml`'s nav after Getting Started, containing the OpenCode page at `harnesses/opencode.md`, with titles in configuration and no page gaining front-matter (design D6; spec: `docs-site`, "Site landing page and full navigation")
+- [x] 5.2 Verify locally: `uv run tools/docs_site.py build` exits strict-green, the derived `.site-src.toml` carries the section after Getting Started, and the built `site/` output shows the Agent Harnesses sidebar section with the OpenCode entry covering all eight pages (spec: `docs-site`, "Harness pages group under the Agent Harnesses section", "No docs page is dropped from navigation")
+- [x] 5.3 Commit as `docs(site): add the Agent Harnesses section (#60)`
 
 ## 6. Agent-file warnings (code zone, kit-owned)
 

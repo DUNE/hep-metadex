@@ -25,6 +25,9 @@ nav = [
       { "Setup" = "setup.md" },
       { "Usage" = "usage.md" },
   ] },
+  { "Agent Harnesses" = [
+      { "OpenCode" = "harnesses/opencode.md" },
+  ] },
   { "Governance" = [
       { "Governance" = "governance.md" },
       { "HSF Affiliation" = "hsf-affiliation.md" },
