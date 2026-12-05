@@ -1,0 +1,59 @@
+# Docs Site Specification
+
+## MODIFIED Requirements
+
+### Requirement: Site landing page and full navigation
+The site SHALL provide `docs/index.md` as the audience-facing landing page for HSF evaluators and adopter maintainers, and the site's navigation configuration SHALL organize the landing page, every existing docs page, and every staged **reference content** page into audience-oriented sections — including an Agent Harnesses section after Getting Started covering the harness documentation pages, and a Reference section covering the staged content. Every staged page SHALL be reachable through a titled navigation entry, and all section and page titles SHALL live in configuration, so no existing docs page and no staged source requires front-matter.
+
+#### Scenario: An evaluator lands on the site
+
+```gherkin
+Given the published documentation site
+When an evaluator opens the site root
+Then the landing page presents what hep-metadex is and where to start
+And the navigation reaches the landing page and every existing docs page
+```
+
+#### Scenario: Navigation groups the pages by audience
+
+```gherkin
+Given the seven docs pages, including the harness page, and docs/index.md
+When the site build completes
+Then the navigation presents audience-oriented sections grouping the pages
+And the landing page stays reachable as a top-level navigation entry
+```
+
+#### Scenario: Harness pages group under the Agent Harnesses section
+
+```gherkin
+Given the harness documentation page at docs/harnesses/opencode.md
+When the site build completes
+Then the navigation presents an Agent Harnesses section after Getting Started
+And the OpenCode harness page appears as a titled entry in that section
+```
+
+#### Scenario: No docs page is dropped from navigation
+
+```gherkin
+Given the seven docs pages, including the harness page, and docs/index.md
+When the site build completes
+Then each of the eight pages appears in the sectioned navigation
+```
+
+#### Scenario: Navigation titles stay in configuration
+
+```gherkin
+Given the sectioned navigation with its Reference section
+When the docs sources and staged sources are examined after the build
+Then every section and page title in the navigation comes from configuration
+And no docs page or staged source gains front-matter for navigation
+```
+
+#### Scenario: Reference content is reachable through the Reference section
+
+```gherkin
+Given the staged reference pages built from glossary/, adr/, openspec/specs/, and openspec/changes/archive/
+When the site build completes
+Then the navigation presents a Reference section covering every staged page
+And each staged page appears as a titled entry reachable without leaving the site
+```
