@@ -24,9 +24,9 @@
 
 ## 3. Manifest ownership classes (code zone, kit-owned)
 
-- [ ] 3.1 Via the senior-dev subagent: add the never-touch entries `opencode.json`, `opencode.jsonc`, `.opencode/opencode.json`, `.opencode/opencode.jsonc` and the kit-owned entries `opencode.json.example`, `docs/harnesses/` to `KIT-MANIFEST.yaml` (design D3; spec: `kit-releases`, "KIT-MANIFEST ownership classes")
-- [ ] 3.2 Run the maintainer toolchain's manifest-reading checks (`uv run pytest tools/ -q`) and confirm the new entries break nothing and every copy-list path still maps to exactly one class
-- [ ] 3.3 Commit as `feat(kit): classify personal OpenCode config never-touch and harness docs kit-owned (#60)`
+- [x] 3.1 Via the senior-dev subagent: add the never-touch entries `opencode.json`, `opencode.jsonc`, `.opencode/opencode.json`, `.opencode/opencode.jsonc` and the kit-owned entries `opencode.json.example`, `docs/harnesses/` to `KIT-MANIFEST.yaml` (design D3; spec: `kit-releases`, "KIT-MANIFEST ownership classes")
+- [x] 3.2 Run the maintainer toolchain's manifest-reading checks (`uv run pytest tools/ -q`) and confirm the new entries break nothing and every copy-list path still maps to exactly one class
+- [x] 3.3 Commit as `feat(kit): classify personal OpenCode config never-touch and harness docs kit-owned (#60)`
 
 ## 4. Harness documentation (code zone, kit-owned)
 

@@ -18,8 +18,15 @@ paths:
   ".opencode/skills/": cli-owned
   ".opencode/agent/": kit-owned
   "openspec/schemas/intent-driven/": kit-owned
+  # personal OpenCode configuration — adopter-owned, never bundled or installed
+  "opencode.json": never-touch
+  "opencode.jsonc": never-touch
+  ".opencode/opencode.json": never-touch
+  ".opencode/opencode.jsonc": never-touch
+  "opencode.json.example": kit-owned
   "AGENTS.md": merge-guidance
   "docs/intent-prompt-guidelines.md": kit-owned
+  "docs/harnesses/": kit-owned
   ".github/workflows/validate.yml": kit-owned
   ".github/ISSUE_TEMPLATE/": kit-owned
   ".metadex-kit": kit-owned
