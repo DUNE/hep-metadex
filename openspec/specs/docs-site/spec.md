@@ -207,7 +207,7 @@ And no docs source needs editing
 ```
 
 ### Requirement: Site landing page and full navigation
-The site SHALL provide `docs/index.md` as the audience-facing landing page for HSF evaluators and adopter maintainers, and the site's navigation configuration SHALL organize the landing page, every existing docs page, and every staged **reference content** page into audience-oriented sections — including a Reference section covering the staged content. Every staged page SHALL be reachable through a titled navigation entry, and all section and page titles SHALL live in configuration, so no existing docs page and no staged source requires front-matter.
+The site SHALL provide `docs/index.md` as the audience-facing landing page for HSF evaluators and adopter maintainers, and the site's navigation configuration SHALL organize the landing page, every existing docs page, and every staged **reference content** page into audience-oriented sections — including an Agent Harnesses section after Getting Started covering the harness documentation pages, and a Reference section covering the staged content. Every staged page SHALL be reachable through a titled navigation entry, and all section and page titles SHALL live in configuration, so no existing docs page and no staged source requires front-matter.
 
 #### Scenario: An evaluator lands on the site
 
@@ -221,18 +221,27 @@ And the navigation reaches the landing page and every existing docs page
 #### Scenario: Navigation groups the pages by audience
 
 ```gherkin
-Given the six pre-existing docs pages and docs/index.md
+Given the seven docs pages, including the harness page, and docs/index.md
 When the site build completes
 Then the navigation presents audience-oriented sections grouping the pages
 And the landing page stays reachable as a top-level navigation entry
 ```
 
+#### Scenario: Harness pages group under the Agent Harnesses section
+
+```gherkin
+Given the harness documentation page at docs/harnesses/opencode.md
+When the site build completes
+Then the navigation presents an Agent Harnesses section after Getting Started
+And the OpenCode harness page appears as a titled entry in that section
+```
+
 #### Scenario: No docs page is dropped from navigation
 
 ```gherkin
-Given the six pre-existing docs pages and docs/index.md
+Given the seven docs pages, including the harness page, and docs/index.md
 When the site build completes
-Then each of the seven pages appears in the sectioned navigation
+Then each of the eight pages appears in the sectioned navigation
 ```
 
 #### Scenario: Navigation titles stay in configuration
