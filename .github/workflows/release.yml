@@ -112,25 +112,35 @@ jobs:
           # copy-list source — this workflow, the CI reminder, and the
           # archive gate all read it — so the tar arguments are derived
           # from it: quoted keys, extracted in manifest order (today's
-          # inline order), keeping the bundle byte-identical. An entry
-          # nested inside another entry is covered by its covering
-          # directory entry and dropped at derivation: passing both to
-          # tar would store the file twice (GNU tar files the second
-          # occurrence as a hardlink member — a portability hazard for a
-          # checksum-distributed artifact).
+          # inline order), keeping the bundle byte-identical. Two kinds
+          # of entry are dropped at derivation: never-touch entries —
+          # adopter-owned, neither bundled nor installed, and typically
+          # absent from this checkout (they are gitignored personal
+          # configuration) — and per-file entries nested inside another
+          # entry, which their covering directory entry already carries
+          # (passing both to tar would store the file twice; GNU tar
+          # files the second occurrence as a hardlink member — a
+          # portability hazard for a checksum-distributed artifact).
           mapfile -t kit_paths < <(awk '
             /^paths:/ { in_paths = 1; next }
             in_paths && /^[^ #]/ { exit }
             in_paths && /^  "/ {
-              sub(/^  "/, ""); sub(/".*/, "")
-              entries[++n] = $0
+              line = $0
+              sub(/^  "/, "", line)
+              path = line; sub(/".*/, "", path)
+              cls = line; sub(/^[^"]*": */, "", cls)
+              entries[++n] = path
+              classes[n] = cls
             }
             END {
-              # Manifest order, dropping per-file entries nested inside
-              # another entry: the covering directory entry already
-              # carries the file. Directory entries are never dropped;
-              # a standalone per-file entry always ships.
+              # Manifest order, dropping never-touch entries (adopter-
+              # owned; never bundled, installed, or fast-forwarded) and
+              # per-file entries nested inside another entry (the
+              # covering directory entry already carries the file).
+              # Directory entries are never dropped; a standalone
+              # per-file entry always ships.
               for (i = 1; i <= n; i++) {
+                if (classes[i] == "never-touch") continue
                 entry = entries[i]
                 covered = 0
                 if (entry !~ /\/$/) {
