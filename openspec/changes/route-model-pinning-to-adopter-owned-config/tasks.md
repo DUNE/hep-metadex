@@ -30,10 +30,10 @@
 
 ## 4. Harness documentation (code zone, kit-owned)
 
-- [ ] 4.1 Via the senior-dev subagent: create `docs/harnesses/opencode.md` — the global-versus-project configuration split, the personal-config workflow (copy the template, substitute your provider's IDs, gitignored never-touch), the variant levers, the frontmatter-override invariant recorded with its verified OpenCode 2.4.4 version, the gitignore limits and the already-committed migration note, and a worked-example section linking NRP's published client-configurations page with attribution (no embedded provider configuration; the page also covers other harnesses) (design D5; spec: `harness-model-config`, "Documented method ships with the kit", "Documentation records the override invariant and a linked worked example")
-- [ ] 4.2 Add the glossary entries **agent harness** and **model pin** to `glossary/technical.md` (design D7)
-- [ ] 4.3 Cross-link the page from `docs/index.md` (Where to start) and `docs/setup.md` (Agent-Assisted Bootstrap), and update the `opencode.json.example` bullet in `docs/maintainer.md`'s Repository Configuration to describe the template and the adopter-owned configuration layer (spec: `harness-model-config`, "The method is reachable from the onboarding path")
-- [ ] 4.4 Commit as `docs(harnesses): document adopter-owned model pinning for OpenCode (#60)`
+- [x] 4.1 Via the senior-dev subagent: create `docs/harnesses/opencode.md` — the global-versus-project configuration split, the personal-config workflow (copy the template, substitute your provider's IDs, gitignored never-touch), the variant levers, the frontmatter-override invariant recorded with its verified OpenCode 2.4.4 version, the gitignore limits and the already-committed migration note, and a worked-example section linking NRP's published client-configurations page with attribution (no embedded provider configuration; the page also covers other harnesses) (design D5; spec: `harness-model-config`, "Documented method ships with the kit", "Documentation records the override invariant and a linked worked example")
+- [x] 4.2 Add the glossary entries **agent harness** and **model pin** to `glossary/technical.md` (design D7)
+- [x] 4.3 Cross-link the page from `docs/index.md` (Where to start) and `docs/setup.md` (Agent-Assisted Bootstrap), and update the `opencode.json.example` bullet in `docs/maintainer.md`'s Repository Configuration to describe the template and the adopter-owned configuration layer (spec: `harness-model-config`, "The method is reachable from the onboarding path")
+- [x] 4.4 Commit as `docs(harnesses): document adopter-owned model pinning for OpenCode (#60)`
 
 ## 5. Site navigation (code zone, repo-local)
 

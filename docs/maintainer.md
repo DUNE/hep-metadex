@@ -183,10 +183,12 @@ This is the release discipline:
   for per-stage discipline, skills for agent-triggered discipline, commands
   for procedure automation, the intent-prompt guidelines doc for authoring
   guidance, and `.github/` for host-conditional automation.
-- `opencode.json.example` is an optional stub for per-project OpenCode
-  configuration. OpenCode reads your global config
-  (`~/.config/opencode/opencode.json`), which applies to every project, so
-  this repo ships no active `opencode.json`. Copy the stub to
-  `opencode.json` only if you need repo-specific settings (e.g., the optional
-  Superpowers plugin). The stub contains only the `$schema` reference for
-  editor validation and configures nothing.
+- `opencode.json.example` is the inert template for adopter-owned
+  project-local configuration — per-actor model pins with placeholder
+  provider/model IDs and `{env:VAR}` credential examples, nothing
+  uncommented except the `$schema` reference. The personal files it
+  templates — `opencode.json`/`opencode.jsonc` at the repository root or
+  under `.opencode/` — are gitignored and classified never-touch in
+  `KIT-MANIFEST.yaml`, and the pinning method is documented in kit-owned
+  [harnesses/opencode.md](harnesses/opencode.md), which ships to adopters
+  ([ADR-0015](../adr/0015-route-model-pinning-to-adopter-owned-config.md)).

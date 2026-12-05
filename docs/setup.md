@@ -290,3 +290,8 @@ The fresh-repository quick start in the README is the verified dogfood path —
 those exact steps were performed on [dune-metadex](https://github.com/DUNE/dune-metadex). The existing-repository and
 agent-assisted sections above are documented variants of the same plumbing,
 not different mechanisms.
+
+Once a repository is bootstrapped, OpenCode users can also configure
+per-task models — each agent pinned to a model of their choosing, in
+configuration the kit never touches — as
+[harnesses/opencode.md](harnesses/opencode.md) documents.
