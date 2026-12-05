@@ -1,6 +1,8 @@
 ---
 description: Authors artifacts for adversarial-authoring.
 mode: subagent
+# Keep this model pin commented: a frontmatter pin overrides every adopter's
+# project-local opencode.json(c) configuration. See docs/harnesses/opencode.md.
 # model: opencode/big-pickle
 permission:
   edit: allow

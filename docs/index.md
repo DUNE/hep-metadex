@@ -17,6 +17,8 @@ start; everything readable there is readable here.
 - **Adopting an experiment** — [setup.md](setup.md) walks a fresh repository
   to a connected one; [usage.md](usage.md) covers change-time work and
   write-back.
+- **Using OpenCode** — [harnesses/opencode.md](harnesses/opencode.md) covers
+  per-task model configuration for readers whose agent harness is OpenCode.
 - **Evaluating the project** (HSF or otherwise) — [governance.md](governance.md)
   records decision rights and the review bar;
   [hsf-affiliation.md](hsf-affiliation.md) maps every required HSF

@@ -8,3 +8,8 @@ site/
 .site-src.toml
 # Python bytecode caches
 __pycache__/
+# OpenCode project-local config (personal model pins; copy from opencode.json.example)
+/opencode.json
+/opencode.jsonc
+.opencode/opencode.json
+.opencode/opencode.jsonc

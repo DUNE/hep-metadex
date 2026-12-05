@@ -1,3 +1,57 @@
 {
   "$schema": "https://opencode.ai/config.json"
+
+  // OpenCode project-local configuration — copy this file to `opencode.json`
+  // or `opencode.jsonc` at the repository root (both are gitignored; the kit
+  // never bundles, installs, or fast-forwards them) and uncomment what you
+  // need. As shipped, this template configures nothing.
+  //
+  // The split: providers, API keys, and your default session model live in
+  // your GLOBAL config (~/.config/opencode/opencode.json). This project-local
+  // file carries per-actor model pins only — the "roles ship, models stay
+  // home" rule documented in docs/harnesses/opencode.md.
+  //
+  // Never put credentials in this file; reference environment variables.
+
+  // Per-actor model pins — substitute your own provider/model IDs. The IDs
+  // match the kit-shipped subagents (which intentionally carry no model of
+  // their own) plus OpenCode's built-in agents.
+  //
+  // "agents": {
+  //   "senior-dev":           { "model": "your-provider/strong-model" },
+  //   "senior-qa":            { "model": "your-provider/mid-model#low" },
+  //   "adversarial-author":   { "model": "your-provider/author-model" },
+  //   "adversarial-reviewer": { "model": "another-provider/reviewer-model" },
+  //   "explore":              { "model": "your-provider/small-model#instruct" },
+  //   "title":                { "model": "your-provider/small-model#instruct" },
+  //   "summary":              { "model": "your-provider/small-model#instruct" }
+  // }
+
+  // Optional: default session model for this project only (the root field
+  // carries no #variant). Leave unset to use your global default.
+  // "model": "your-provider/your-model"
+
+  // Optional: a provider definition, if you prefer it project-local instead
+  // of global. Credentials are ALWAYS environment references, never inline:
+  // "providers": {
+  //   "your-provider": {
+  //     "name": "your-provider",
+  //     "package": "@opencode/ai/providers/openai-compatible",
+  //     "settings": {
+  //       "baseURL": "https://your-gateway.example/v1",
+  //       "apiKey": "{env:YOUR_PROVIDER_API_KEY}"
+  //     },
+  //     "models": {
+  //       "your-model": {
+  //         "name": "your-model",
+  //         "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+  //         "limit": { "context": 200000, "output": 32000 }
+  //       }
+  //     }
+  //   }
+  // }
+
+  // For NRP-hosted models, NRP publishes a ready-made OpenCode configuration
+  // (default model, maintenance pins, and the full model catalog):
+  // https://nrp.ai/documentation/userdocs/ai/llm-managed/client-configs/
 }
