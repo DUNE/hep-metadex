@@ -18,9 +18,9 @@
 
 ## 2. Inert example template (code zone, kit-owned)
 
-- [ ] 2.1 Via the senior-dev subagent: rewrite `opencode.json.example` as the inert template — the `$schema` reference plus a fully commented per-actor pin mechanism (placeholder provider/model IDs for the kit's subagents and the maintenance agents), a commented provider block demonstrating `{env:VAR}` key substitution, and a commented pointer to NRP's published client configurations (https://nrp.ai/documentation/userdocs/ai/llm-managed/client-configs/) for NRP-hosted models; nothing uncommented except `$schema` (design D4; spec: `harness-model-config`, "Inert shipped template")
-- [ ] 2.2 Verify inert-when-copied at the OpenCode boundary: copy the template verbatim to a scratch `opencode.json`, confirm the loaded configuration carries no agent pin and no provider, and remove the scratch copy (spec: `harness-model-config`, "Copying the template configures nothing")
-- [ ] 2.3 Commit as `docs(opencode): ship the inert model-pinning template (#60)`
+- [x] 2.1 Via the senior-dev subagent: rewrite `opencode.json.example` as the inert template — the `$schema` reference plus a fully commented per-actor pin mechanism (placeholder provider/model IDs for the kit's subagents and the maintenance agents), a commented provider block demonstrating `{env:VAR}` key substitution, and a commented pointer to NRP's published client configurations (https://nrp.ai/documentation/userdocs/ai/llm-managed/client-configs/) for NRP-hosted models; nothing uncommented except `$schema` (design D4; spec: `harness-model-config`, "Inert shipped template")
+- [x] 2.2 Verify inert-when-copied at the OpenCode boundary: copy the template verbatim to a scratch `opencode.json`, confirm the loaded configuration carries no agent pin and no provider, and remove the scratch copy (spec: `harness-model-config`, "Copying the template configures nothing")
+- [x] 2.3 Commit as `docs(opencode): ship the inert model-pinning template (#60)`
 
 ## 3. Manifest ownership classes (code zone, kit-owned)
 
