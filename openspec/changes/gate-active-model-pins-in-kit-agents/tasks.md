@@ -28,7 +28,7 @@
 
 ## 3. Release-side refusal (code zone)
 
-- [ ] 3.1 Via the senior-dev subagent: add a pre-publish gate step to `.github/workflows/release.yml`, conditioned on the version-bump path and placed before "Publish the kit release", running `python3 tools/agent_pin_gate.py` and refusing to publish on failure (design D3; spec: `agent-pin-gate`, "The release workflow refuses a bundle carrying an active pin")
+- [x] 3.1 Via the senior-dev subagent: add a pre-publish gate step to `.github/workflows/release.yml`, conditioned on the version-bump path and placed before "Publish the kit release", running `python3 tools/agent_pin_gate.py` and refusing to publish on failure (design D3; spec: `agent-pin-gate`, "The release workflow refuses a bundle carrying an active pin")
 - [ ] 3.2 Commit as `ci(release): refuse to publish a bundle carrying an active model pin (#68)`
 
 ## 4. Maintainer docs and glossary (code zone)
