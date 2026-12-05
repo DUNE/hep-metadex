@@ -43,8 +43,8 @@
 
 ## 6. Agent-file warnings (code zone, kit-owned)
 
-- [ ] 6.1 Via the senior-dev subagent: strengthen the commented `# model:` placeholder lines in `.opencode/agent/adversarial-author.md` and `.opencode/agent/adversarial-reviewer.md` with a comment-only warning that uncommenting a pin overrides every adopter's project-local configuration; no other change to either file (design D2; spec: `harness-model-config`, "Kit ships unpinned agent roles")
-- [ ] 6.2 Commit as `docs(agents): warn that uncommenting model pins overrides adopter config (#60)`
+- [x] 6.1 Via the senior-dev subagent: strengthen the commented `# model:` placeholder lines in `.opencode/agent/adversarial-author.md` and `.opencode/agent/adversarial-reviewer.md` with a comment-only warning that uncommenting a pin overrides every adopter's project-local configuration; no other change to either file (design D2; spec: `harness-model-config`, "Kit ships unpinned agent roles")
+- [x] 6.2 Commit as `docs(agents): warn that uncommenting model pins overrides adopter config (#60)`
 
 ## 7. Verification, PR, and kit release
 
