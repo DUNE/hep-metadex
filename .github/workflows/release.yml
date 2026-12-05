@@ -97,6 +97,16 @@ jobs:
 
           echo "cli=${kit_cli}" >> "$GITHUB_OUTPUT"
 
+      - name: Gate on active model pins in agent files
+        if: steps.bump.outputs.bumped == 'true'
+        # Defense-in-depth behind the validation boundary, not a
+        # replacement for it: the agent pin gate workflow already fails
+        # active pins at review time; this step runs the same gate tool
+        # against the checkout being released, closing the ship-silently
+        # path when a validation run was bypassed. A non-zero exit fails
+        # the job, so the publish step below never runs.
+        run: python3 tools/agent_pin_gate.py
+
       - name: Publish the kit release
         if: steps.bump.outputs.bumped == 'true'
         env:
