@@ -40,5 +40,5 @@
 
 - [x] 6.1 Run the **kit release gate**: `uv run tools/kit_release_gate.py 61` — on any failure, apply its pasteable fix; never a second bump (ADR-0010)
 - [x] 6.2 Run OpenSpec Sync: the three deltas apply to the main specs, and the store-identity `## Purpose` line renames in the same sync unit ("Defines hep-metadex's behavior…" → "Defines HEP Metadex's behavior…") because the delta vocabulary cannot express Purpose edits (design D2) — commit as `docs(specs): sync main specs from use-hep-metadex-name-in-prose (#61)`
-- [ ] 6.3 Re-run `openspec validate --all` on the synced tree: `valid: true`
-- [ ] 6.4 Archive the change per the archive workflow; the archive commit is the one place `Closes #61` appears (AGENTS.md commit rules; design Migration Plan)
+- [x] 6.3 Re-run `openspec validate --all` on the synced tree: `valid: true`
+- [x] 6.4 Archive the change per the archive workflow; the archive commit is the one place `Closes #61` appears (AGENTS.md commit rules; design Migration Plan)
