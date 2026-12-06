@@ -20,7 +20,7 @@ independent channels:
    installed from a semantically versioned, checksum-verified GitHub release
    at bootstrap time; it never flows through the store.
 
-[dune-metadex](https://github.com/DUNE/dune-metadex) is the first adopter, proving the mechanism end to end. The
+[DUNE Metadex](https://github.com/DUNE/dune-metadex) is the first adopter, proving the mechanism end to end. The
 store currently launches with no common capability specs by design — the
 first is the immediate follow-up change — so early adopters connect to the
 workflow and grow with the store's first specs.
@@ -30,7 +30,7 @@ workflow and grow with the store's first specs.
 Takes a fresh experiment repository from nothing to a connected one:
 scaffolding installed, store registered, reference declared, doctor green,
 and spec-validation CI and the issue form in place per your host. The same
-steps were verified end to end on [dune-metadex](https://github.com/DUNE/dune-metadex); the full
+steps were verified end to end on [DUNE Metadex](https://github.com/DUNE/dune-metadex); the full
 explanation, an adopting-into-an-existing-repository variant, and the
 agent-assisted bootstrap — the `/hep-metadex-bootstrap` command, fetched by
 a one-liner from the latest kit release — live in
