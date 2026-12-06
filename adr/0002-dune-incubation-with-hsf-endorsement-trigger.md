@@ -10,7 +10,7 @@ Accepted
 
 ## Context and Problem Statement
 
-hep-metadex is mandated to be usable by experiments beyond DUNE, and the HEP Software Foundation's affiliated-projects process is the chosen legitimacy path. The repository currently lives in the DUNE GitHub organization; hosting there reads as DUNE-owned to other experiments. **HSF affiliation** (Steering Group endorsement after a checklist-based evaluation) is distinct from HSF GitHub-organization hosting, which the HSF describes as optional and mutually agreed.
+HEP Metadex is mandated to be usable by experiments beyond DUNE, and the HEP Software Foundation's affiliated-projects process is the chosen legitimacy path. The repository currently lives in the DUNE GitHub organization; hosting there reads as DUNE-owned to other experiments. **HSF affiliation** (Steering Group endorsement after a checklist-based evaluation) is distinct from HSF GitHub-organization hosting, which the HSF describes as optional and mutually agreed.
 
 ## Considered Options
 

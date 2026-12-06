@@ -10,7 +10,7 @@ Accepted
 
 ## Context and Problem Statement
 
-ADR-0001 established two channels: specs flow read-only through the **OpenSpec Store**; the **workflow scaffolding** replicates by template install with hep-metadex as its source. But the kit has no version identity: adopters copy from an unpinned checkout, installs leave no provenance record in the **experiment repository**, and the documented update path ("re-run the scaffolding install") cannot say what changed since the last install. The tension underneath is structural — the kit wants pinning (stability; drift is ADR-0001's named bad consequence) while channel 1's registered checkout must float on `main` (spec freshness; **write-back** assumes current specs), and both channels flow from the same clone: pinning the clone freezes the specs, and leaving it floating leaves the kit unpinned.
+ADR-0001 established two channels: specs flow read-only through the **OpenSpec Store**; the **workflow scaffolding** replicates by template install with HEP Metadex as its source. But the kit has no version identity: adopters copy from an unpinned checkout, installs leave no provenance record in the **experiment repository**, and the documented update path ("re-run the scaffolding install") cannot say what changed since the last install. The tension underneath is structural — the kit wants pinning (stability; drift is ADR-0001's named bad consequence) while channel 1's registered checkout must float on `main` (spec freshness; **write-back** assumes current specs), and both channels flow from the same clone: pinning the clone freezes the specs, and leaving it floating leaves the kit unpinned.
 
 ## Considered Options
 
