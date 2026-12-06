@@ -32,7 +32,7 @@
 
 ## 5. Implementation PR — open, then gate
 
-- [ ] 5.1 After the planning PR merges to `main`, cut the apply branch `61-apply-use-hep-metadex-name-in-prose` per the apply workflow, push, and open the implementation PR referencing issue #61; confirm the checks green: spec validation, the docs site build, and the kit reminder satisfied by the in-PR bump
+- [x] 5.1 After the planning PR merges to `main`, cut the apply branch `61-apply-use-hep-metadex-name-in-prose` per the apply workflow, push, and open the implementation PR referencing issue #61; confirm the checks green: spec validation, the docs site build, and the kit reminder satisfied by the in-PR bump
 - [ ] 5.2 Present the implementation PR at the **human review gate** — link, checks status, change summary — and wait for explicit merge-time approval; merge only on that approval (openspec-git-discipline; a task-list step is not the approval and the gate exempts no change type)
 - [ ] 5.3 On merge, confirm the release workflow cuts v1.2.2: the tag, the bundle, the standalone `hep-metadex-bootstrap.md` asset republished from the renamed source (same filename, new checksum), `SHA256SUMS` covering both, and the release body sourced from the `[1.2.2]` changelog section
 
