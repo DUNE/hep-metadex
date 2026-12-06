@@ -2,33 +2,33 @@
 
 ## 1. Baseline audit — the red side (working materials; nothing committed)
 
-- [ ] 1.1 Re-run the slug survey over the non-archived markdown corpus (exclude gitignored `site/` and `.site-src/`, `openspec/changes/archive/`, this change's own directory `openspec/changes/use-hep-metadex-name-in-prose/`, and the new `adr/0017` record), classify every matching line by design D1's three tiers, and record the expected rename set — file, line, old → new — as the working audit manifest; derive counts from the working tree, never from the issue's survey table
-- [ ] 1.2 Record the identifier keep-list assertions with their match counts: `--store hep-metadex`, `id: hep-metadex`, `github.com/DUNE/hep-metadex` URLs, the `hep-metadex-bootstrap` command and asset names, the `hep-metadex-*` namespace, release tag URLs, and the pyproject name
-- [ ] 1.3 Confirm the expected shape before editing: 22 markdown files carry edits (19 at apply time; the docs-site, store-identity, and bootstrap-command main specs change only at archive), the six identifier-only files stay untouched (CONTRIBUTING.md, `docs/governance.md`, `adr/0012`, and the experiment-references, adopter-onboarding, kit-releases specs), and "HEP Metadex" appears nowhere in the corpus outside this change's own artifacts
+- [x] 1.1 Re-run the slug survey over the non-archived markdown corpus (exclude gitignored `site/` and `.site-src/`, `openspec/changes/archive/`, this change's own directory `openspec/changes/use-hep-metadex-name-in-prose/`, and the new `adr/0017` record), classify every matching line by design D1's three tiers, and record the expected rename set — file, line, old → new — as the working audit manifest; derive counts from the working tree, never from the issue's survey table
+- [x] 1.2 Record the identifier keep-list assertions with their match counts: `--store hep-metadex`, `id: hep-metadex`, `github.com/DUNE/hep-metadex` URLs, the `hep-metadex-bootstrap` command and asset names, the `hep-metadex-*` namespace, release tag URLs, and the pyproject name
+- [x] 1.3 Confirm the expected shape before editing: 22 markdown files carry edits (19 at apply time; the docs-site, store-identity, and bootstrap-command main specs change only at archive), the six identifier-only files stay untouched (CONTRIBUTING.md, `docs/governance.md`, `adr/0012`, and the experiment-references, adopter-onboarding, kit-releases specs), and "HEP Metadex" appears nowhere in the corpus outside this change's own artifacts
 
 ## 2. Markdown corpus rename (code zone; via the senior-dev subagent in small batches)
 
-- [ ] 2.1 Batch 1 — README.md, `docs/index.md`, `docs/usage.md`: apply the audit manifest per D1 (the README H1 and narrative lines rename; URLs, clone/register commands, and config values keep)
-- [ ] 2.2 Batch 2 — `docs/setup.md`, `docs/hsf-affiliation.md`, `docs/maintainer.md`: the Mermaid display label and fenced-config comments rename while literal-content labels (`ROOT["hep-metadex/"]`, `references: hep-metadex`) and CLI values keep; the hsf-affiliation "suitable name" row presents "HEP Metadex" as the project name — a high-energy physics metadata management reference, deliberately org-neutral — with the repo slug noted as the identifier that survives a hosting move
-- [ ] 2.3 Batch 3 — `glossary/domain.md` and `glossary/technical.md`: the five prose lines rename in place; `--store hep-metadex` and the `/hep-metadex-bootstrap` command name keep
-- [ ] 2.4 Batch 4 — the nine accepted ADR records: prose mentions rename; each record's Status, Date, considered options, decision outcome, and consequences stay unchanged apart from the brand rendering; `adr/0012` is untouched (identifier-only)
-- [ ] 2.5 Batch 5 — the kit-owned `.opencode/commands/hep-metadex-bootstrap.md` (the **Bootstrap command** source): prose mentions rename; every id, path, URL, asset name, and quoted doctor output keeps byte-for-byte
-- [ ] 2.6 Commit the corpus per area with conventional subjects referencing (#61) — e.g. `docs(readme):`, `docs(usage):`, `docs(glossary):`, `docs(adr):`, `docs(kit):` — keeping each batch's commit scoped to its files
+- [x] 2.1 Batch 1 — README.md, `docs/index.md`, `docs/usage.md`: apply the audit manifest per D1 (the README H1 and narrative lines rename; URLs, clone/register commands, and config values keep)
+- [x] 2.2 Batch 2 — `docs/setup.md`, `docs/hsf-affiliation.md`, `docs/maintainer.md`: the Mermaid display label and fenced-config comments rename while literal-content labels (`ROOT["hep-metadex/"]`, `references: hep-metadex`) and CLI values keep; the hsf-affiliation "suitable name" row presents "HEP Metadex" as the project name — a high-energy physics metadata management reference, deliberately org-neutral — with the repo slug noted as the identifier that survives a hosting move
+- [x] 2.3 Batch 3 — `glossary/domain.md` and `glossary/technical.md`: the five prose lines rename in place; `--store hep-metadex` and the `/hep-metadex-bootstrap` command name keep
+- [x] 2.4 Batch 4 — the nine accepted ADR records: prose mentions rename; each record's Status, Date, considered options, decision outcome, and consequences stay unchanged apart from the brand rendering; `adr/0012` is untouched (identifier-only)
+- [x] 2.5 Batch 5 — the kit-owned `.opencode/commands/hep-metadex-bootstrap.md` (the **Bootstrap command** source): prose mentions rename; every id, path, URL, asset name, and quoted doctor output keeps byte-for-byte
+- [x] 2.6 Commit the corpus per area with conventional subjects referencing (#61) — e.g. `docs(readme):`, `docs(usage):`, `docs(glossary):`, `docs(adr):`, `docs(kit):` — keeping each batch's commit scoped to its files
 
 ## 3. Site chrome and kit release files (code zone)
 
-- [ ] 3.1 `zensical.toml`: `site_name` becomes "HEP Metadex" and the header comment's first line matches; `site_url` and `repo_url` keep the slug — commit as `docs(site): set the site name to HEP Metadex (#61)`
-- [ ] 3.2 `tools/docs_site.py`: the module docstring's first line names the HEP Metadex documentation site — ride the 3.1 commit or commit separately as `chore(tools):` referencing (#61)
-- [ ] 3.3 `.metadex-kit`: `version: 1.2.1` → `version: 1.2.2` — commit as `chore(release): bump kit version to 1.2.2 (#61)`; merging this commit cuts the release
-- [ ] 3.4 `CHANGELOG.md`: rename the header sentence ("All notable changes to the HEP Metadex workflow scaffolding…") and add the `[1.2.2]` "Fixed" entry — dated, referencing (#61), describing the kit-shipped prose rename in the Bootstrap command source and the standalone asset republish, with the tag link — commit as `docs(changelog): record the 1.2.2 kit release (#61)`
+- [x] 3.1 `zensical.toml`: `site_name` becomes "HEP Metadex" and the header comment's first line matches; `site_url` and `repo_url` keep the slug — commit as `docs(site): set the site name to HEP Metadex (#61)`
+- [x] 3.2 `tools/docs_site.py`: the module docstring's first line names the HEP Metadex documentation site — ride the 3.1 commit or commit separately as `chore(tools):` referencing (#61)
+- [x] 3.3 `.metadex-kit`: `version: 1.2.1` → `version: 1.2.2` — commit as `chore(release): bump kit version to 1.2.2 (#61)`; merging this commit cuts the release
+- [x] 3.4 `CHANGELOG.md`: rename the header sentence ("All notable changes to the HEP Metadex workflow scaffolding…") and add the `[1.2.2]` "Fixed" entry — dated, referencing (#61), describing the kit-shipped prose rename in the Bootstrap command source and the standalone asset republish, with the tag link — commit as `docs(changelog): record the 1.2.2 kit release (#61)`
 
 ## 4. Verification battery — the green side
 
-- [ ] 4.1 Re-run the audit: every expected rename applied; every residual `hep-metadex` occurrence classifies tier 1 or tier 2; every keep-list assertion matches byte-for-byte; "HEP Metadex" appears at each expected site
-- [ ] 4.2 `openspec validate use-hep-metadex-name-in-prose --type change` and `openspec validate --specs`: `valid: true` on both (non-strict per ADR-0003; the fenced-scenario step warnings are the known issue every existing spec carries)
-- [ ] 4.3 `uv run tools/docs_site.py build`: the strict build passes with zero invalid links and anchors across the renamed docs and staged **reference content**, and the rendered site carries the "HEP Metadex" name
-- [ ] 4.4 `uv run python -m unittest discover -s tools -p "*_test.py"`: the **maintainer toolchain** suite stays green (only the docstring line changed)
-- [ ] 4.5 Sweep the deliverables against issue #61's rules: identifiers byte-for-byte everywhere; ADR decision content untouched beyond brand rendering; `openspec/changes/archive/**`, `site/`, `.site-src/`, `KIT-MANIFEST.yaml`, `openspec/config.yaml`, `.github/**`, `tools/docs_site_test.py` fixtures, and the avatar URLs untouched; historical changelog entries untouched beyond the header sentence
+- [x] 4.1 Re-run the audit: every expected rename applied; every residual `hep-metadex` occurrence classifies tier 1 or tier 2; every keep-list assertion matches byte-for-byte; "HEP Metadex" appears at each expected site
+- [x] 4.2 `openspec validate use-hep-metadex-name-in-prose --type change` and `openspec validate --specs`: `valid: true` on both (non-strict per ADR-0003; the fenced-scenario step warnings are the known issue every existing spec carries)
+- [x] 4.3 `uv run tools/docs_site.py build`: the strict build passes with zero invalid links and anchors across the renamed docs and staged **reference content**, and the rendered site carries the "HEP Metadex" name
+- [x] 4.4 `uv run python -m unittest discover -s tools -p "*_test.py"`: the **maintainer toolchain** suite stays green (only the docstring line changed)
+- [x] 4.5 Sweep the deliverables against issue #61's rules: identifiers byte-for-byte everywhere; ADR decision content untouched beyond brand rendering; `openspec/changes/archive/**`, `site/`, `.site-src/`, `KIT-MANIFEST.yaml`, `openspec/config.yaml`, `.github/**`, `tools/docs_site_test.py` fixtures, and the avatar URLs untouched; historical changelog entries untouched beyond the header sentence
 
 ## 5. Implementation PR — open, then gate
 
