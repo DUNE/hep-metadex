@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to the hep-metadex workflow scaffolding (the kit) are
+All notable changes to the HEP Metadex workflow scaffolding (the kit) are
 documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
@@ -13,6 +13,11 @@ a release
 There is no Unreleased section: a kit-altering change bumps the version and
 lands its changelog entry in the same change, and the release cuts when
 that change merges to `main`.
+
+## [1.2.2] - 2026-12-06
+
+### Fixed
+- Kit-shipped prose now names the project "HEP Metadex" (#61): the `/hep-metadex-bootstrap` command file's prose mentions rename to the project name while every identifier it carries — the command name, the `hep-metadex-bootstrap.md` asset filename, the store id, URLs, and quoted doctor output — keeps the slug `hep-metadex` byte-for-byte; the release republishes the standalone command asset from the same renamed source, same filename with a new checksum.
 
 ## [1.2.1] - 2026-12-05
 
@@ -53,3 +58,4 @@ that change merges to `main`.
 [1.1.0]: https://github.com/DUNE/hep-metadex/releases/tag/v1.1.0
 [1.2.0]: https://github.com/DUNE/hep-metadex/releases/tag/v1.2.0
 [1.2.1]: https://github.com/DUNE/hep-metadex/releases/tag/v1.2.1
+[1.2.2]: https://github.com/DUNE/hep-metadex/releases/tag/v1.2.2
