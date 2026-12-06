@@ -214,7 +214,7 @@ The site SHALL provide `docs/index.md` as the audience-facing landing page for H
 ```gherkin
 Given the published documentation site
 When an evaluator opens the site root
-Then the landing page presents what hep-metadex is and where to start
+Then the landing page presents what HEP Metadex is and where to start
 And the navigation reaches the landing page and every existing docs page
 ```
 

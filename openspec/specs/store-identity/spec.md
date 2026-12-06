@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Defines hep-metadex's behavior as a registered **OpenSpec Store** — an **org-neutral** id, specs and changes kept in place under `openspec/`, and the `--store hep-metadex` route for proposing **common capability** improvements.
+Defines HEP Metadex's behavior as a registered **OpenSpec Store** — an **org-neutral** id, specs and changes kept in place under `openspec/`, and the `--store hep-metadex` route for proposing **common capability** improvements.
 
 ## Requirements
 
 ### Requirement: OpenSpec Store identity metadata
-The hep-metadex repository SHALL include **OpenSpec Store** identity metadata at `.openspec-store/store.yaml` declaring the id `hep-metadex`.
+The HEP Metadex repository SHALL include **OpenSpec Store** identity metadata at `.openspec-store/store.yaml` declaring the id `hep-metadex`.
 
 #### Scenario: Doctor confirms OpenSpec Store metadata
 
