@@ -11,10 +11,10 @@ evaluation is reviewed for continuation.
 The HSF's general guidelines are required for affiliation. Each one maps to
 a satisfying artifact in this repository:
 
-| Required guideline | Where hep-metadex satisfies it |
+| Required guideline | Where HEP Metadex satisfies it |
 |--------------------|-------------------------------|
 | **Public repository** — code accessible in anonymous read-only mode | [github.com/DUNE/hep-metadex](https://github.com/DUNE/hep-metadex), publicly readable; the [OpenSpec Store](../glossary/technical.md) is consumed read-only by exactly that mode |
-| **A suitable name** — conveys what the project is about; no pre-existing trademarks | `hep-metadex` — high-energy physics metadata management reference; deliberately [org-neutral](../glossary/domain.md) so the name survives a hosting move ([ADR-0002](../adr/0002-dune-incubation-with-hsf-endorsement-trigger.md)) |
+| **A suitable name** — conveys what the project is about; no pre-existing trademarks | **HEP Metadex** — high-energy physics metadata management reference; deliberately [org-neutral](../glossary/domain.md), with the repo slug `hep-metadex` surviving a hosting move ([ADR-0002](../adr/0002-dune-incubation-with-hsf-endorsement-trigger.md)) |
 | **Licensing** — an open-source license attached | Apache-2.0, full text in [`LICENSE`](../LICENSE) — a deliberate divergence from the template's MIT, chosen for the explicit patent grant and contribution terms a cross-institution standards artifact needs ([ADR-0004](../adr/0004-apache-2-license-diverging-from-template-mit.md)), recorded in the [divergence manifest](maintainer.md#intentional-divergences) |
 | **Installation** — instructions trivial to find; standard procedure | The [README quick start](../README.md#quick-start): install the OpenSpec CLI (pinned version), register the store, install the [workflow scaffolding](../glossary/technical.md), declare the [Store reference](../glossary/technical.md), `openspec doctor` green. Detailed in [setup.md](setup.md), including the agent-assisted bootstrap |
 | **Documentation** — suitably documented; a user's guide at least as a quick start, highlighted | The README is the adopter front door (what/why + quick start + repository map); `docs/` covers [setup](setup.md), [usage](usage.md), [governance](governance.md), and [maintaining](maintainer.md); `glossary/` anchors terminology; and the [documentation site](https://dune.github.io/hep-metadex/) publishes it all at `dune.github.io/hep-metadex` |

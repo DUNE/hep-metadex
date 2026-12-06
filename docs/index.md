@@ -1,4 +1,4 @@
-# hep-metadex
+# HEP Metadex
 
 The general-purpose reference for building experiment metadata management
 systems across high-energy physics — published as an
@@ -42,7 +42,7 @@ independent channels:
    store's [spec index](../glossary/technical.md) into the experiment's
    artifact workflows.
 2. **Workflow scaffolding replicates by template install.** The kit is
-   copied from a hep-metadex checkout at bootstrap time; it never flows
+   copied from a HEP Metadex checkout at bootstrap time; it never flows
    through the store.
 
 [dune-metadex](https://github.com/DUNE/dune-metadex) is the first adopter,

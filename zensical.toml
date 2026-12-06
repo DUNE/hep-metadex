@@ -1,4 +1,4 @@
-# hep-metadex documentation site — Zensical configuration.
+# HEP Metadex documentation site — Zensical configuration.
 #
 # The committed config points docs_dir at docs/ in place (ADR-0007) and its
 # nav covers the docs pages only. Strict publishing builds run through
@@ -12,7 +12,7 @@
 # theme's avatar URL here, never the docs or reference sources.
 
 [project]
-site_name = "hep-metadex"
+site_name = "HEP Metadex"
 site_url = "https://dune.github.io/hep-metadex/"
 repo_url = "https://github.com/DUNE/hep-metadex"
 docs_dir = "docs"

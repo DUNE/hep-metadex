@@ -10,7 +10,7 @@ Accepted
 
 ## Context and Problem Statement
 
-**HSF affiliation** requires an open-source license. The intent-driven template this repository was installed from ships MIT; the README divergence manifest records that `LICENSE.md` was deliberately not installed, deferring the decision. hep-metadex is a cross-institution standards artifact serving multiple experiments and, eventually, the HEP Software Foundation.
+**HSF affiliation** requires an open-source license. The intent-driven template this repository was installed from ships MIT; the README divergence manifest records that `LICENSE.md` was deliberately not installed, deferring the decision. HEP Metadex is a cross-institution standards artifact serving multiple experiments and, eventually, the HEP Software Foundation.
 
 ## Considered Options
 

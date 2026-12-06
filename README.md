@@ -1,4 +1,4 @@
-# hep-metadex
+# HEP Metadex
 
 The general-purpose reference for building experiment metadata management
 systems across high-energy physics, published as an
@@ -42,7 +42,7 @@ a one-liner from the latest kit release — live in
    curl -fsSL https://openspec.dev/cli/install.sh | OPENSPEC_VERSION=v1.16.0 sh
    ```
 
-2. **Register the hep-metadex store (once per machine):**
+2. **Register the HEP Metadex store (once per machine):**
 
    ```bash
    git clone https://github.com/DUNE/hep-metadex.git ~/openspec/hep-metadex
@@ -117,7 +117,7 @@ a one-liner from the latest kit release — live in
      Domain: <your experiment's metadata management domain>
    ```
 
-   Stage rules mirror hep-metadex; see
+   Stage rules mirror HEP Metadex; see
    [docs/setup.md](docs/setup.md#experiment-repository-configuration) for the
    full configuration and the worked example.
 

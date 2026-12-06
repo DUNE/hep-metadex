@@ -1,4 +1,4 @@
-"""Maintainer toolchain entry point for the hep-metadex documentation site.
+"""Maintainer toolchain entry point for the HEP Metadex documentation site.
 
 Stages ``docs/`` plus the four reference roots (``glossary/``, ``adr/``,
 ``openspec/specs/``, ``openspec/changes/archive/`` — the archive at the
