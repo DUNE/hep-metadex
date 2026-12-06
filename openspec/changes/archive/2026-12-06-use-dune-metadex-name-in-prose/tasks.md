@@ -32,4 +32,4 @@
 - [x] 5.1 Run the **kit release gate**: `uv run tools/kit_release_gate.py 81` — it passes with no kit paths touched (design D3); on any failure, apply its pasteable fix; never a second bump (ADR-0010)
 - [x] 5.2 Run OpenSpec Sync: the delta applies to the main spec — `adopter-onboarding`'s requirement body reads "the worked example, DUNE Metadex, has verified it" while its scenario steps keep the slug — commit as `docs(specs): sync main specs from use-dune-metadex-name-in-prose (#81)`
 - [x] 5.3 Re-run `openspec validate --all` on the synced tree: `valid: true`
-- [ ] 5.4 Archive the change per the archive workflow; the archive commit is the one place `Closes #81` appears (AGENTS.md commit rules; design Migration Plan)
+- [x] 5.4 Archive the change per the archive workflow; the archive commit is the one place `Closes #81` appears (AGENTS.md commit rules; design Migration Plan)
