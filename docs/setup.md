@@ -1,6 +1,6 @@
 # Setup
 
-How the hep-metadex [OpenSpec Store](../glossary/technical.md) is laid out,
+How the HEP Metadex [OpenSpec Store](../glossary/technical.md) is laid out,
 and how an [experiment repository](../glossary/domain.md) connects to it.
 For the shortest path, use the [README quick start](../README.md#quick-start);
 this document explains each piece and covers two documented variants of that
@@ -31,7 +31,7 @@ Content reaches an experiment repository through two independent channels
 
 ```mermaid
 flowchart LR
-    subgraph HM["hep-metadex — the OpenSpec Store"]
+    subgraph HM["HEP Metadex — the OpenSpec Store"]
         ROOT["hep-metadex/"]
         STORE[".openspec-store/store.yaml<br/>store identity: the org-neutral id"]
         OS["openspec/"]
@@ -67,7 +67,7 @@ store explicitly via [write-back](../glossary/domain.md) (see
 ## OpenSpec Store Layout
 
 A store is a standalone OpenSpec repository registered per machine. The
-hep-metadex store is this repository:
+HEP Metadex store is this repository:
 
 | Path | Role |
 |------|------|
@@ -105,7 +105,7 @@ id, with the clone URL as advisory data for the doctor fix above:
 ```yaml
 schema: intent-driven
 
-# Read-only connection to the hep-metadex OpenSpec Store.
+# Read-only connection to the HEP Metadex OpenSpec Store.
 # Never add a `store:` line here: this experiment's specs and changes stay
 # in this repository, and common-capability improvements route to the store
 # explicitly with `--store hep-metadex`.
@@ -147,7 +147,7 @@ With the `references:` block instead:
 
 The `context` block is the experiment's own: describe the real domain and
 tech stack, since artifact workflows read it on every stage. Stage rules
-above mirror hep-metadex; comment out a rule to lighten a stage.
+above mirror HEP Metadex; comment out a rule to lighten a stage.
 
 The [dune-metadex configuration](https://github.com/DUNE/dune-metadex/blob/main/openspec/config.yaml)
 is the canonical worked example — it is the configuration the quick start was
@@ -194,7 +194,7 @@ the CLI and store-registration items itself):
 - [ ] An agent harness with the `/opsx-*` lifecycle commands (OpenCode with
       the installed `.opencode/`, or the equivalent entry points for your
       tool — the CLI generates them via `openspec init --tools <tools>`).
-- [ ] The hep-metadex store cloned and registered:
+- [ ] The HEP Metadex store cloned and registered:
       `git clone https://github.com/DUNE/hep-metadex.git ~/openspec/hep-metadex`
       then `openspec store register ~/openspec/hep-metadex --id hep-metadex`
       (`openspec store list` must show it).
@@ -229,16 +229,16 @@ brownfield repositories alike — paste it to your agent in the repository
 root):
 
 ```text
-Bootstrap this repository onto the hep-metadex OpenSpec workflow.
+Bootstrap this repository onto the HEP Metadex OpenSpec workflow.
 
 First verify the prerequisites and stop with a clear report if any are missing:
 - OpenSpec CLI 1.16.0 (`openspec --version`)
-- The hep-metadex store registered on this machine (`openspec store list` shows
+- The HEP Metadex store registered on this machine (`openspec store list` shows
   hep-metadex and its checkout location)
 
 Then bootstrap this repository:
 1. Run `openspec init` for the agent tools this repository uses.
-2. Install the workflow scaffolding from the latest hep-metadex kit release:
+2. Install the workflow scaffolding from the latest HEP Metadex kit release:
    fetch SHA256SUMS and the assets it lists — the bundle and the
    hep-metadex-bootstrap.md command file — from
    https://github.com/DUNE/hep-metadex/releases/latest, verify them all
@@ -258,20 +258,20 @@ Then bootstrap this repository:
      it reports `valid: true`, with the OpenSpec CLI pinned to the version
      the release declares — and replicate the intent-material issue
      convention in this host's own issue tracker (see
-     docs/intent-prompt-guidelines.md in the hep-metadex store). No
+     docs/intent-prompt-guidelines.md in the HEP Metadex store). No
      implementation is provided for other hosts.
 4. Write `openspec/config.yaml` with: `schema: intent-driven`; a
-   `references:` block naming the hep-metadex store id and remote
+   `references:` block naming the HEP Metadex store id and remote
    (https://github.com/DUNE/hep-metadex.git); a `context:` block describing
    this repository's real domain and tech stack; stage rules mirroring
-   hep-metadex. Do NOT add a `store:` line — this repository keeps its own
+   HEP Metadex. Do NOT add a `store:` line — this repository keeps its own
    specs and changes.
 5. Iterate `openspec doctor` until it reports the hep-metadex reference as ok.
 
 Do not create a change, and do not write any implementation code. If this
 repository already has code, record its real tech stack in `context:` and
 note that the first change here should be characterization-first (see
-docs/setup.md in the hep-metadex store). Finish by reporting what you
+docs/setup.md in the HEP Metadex store). Finish by reporting what you
 installed and the final `openspec doctor` output.
 ```
 
