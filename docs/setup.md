@@ -149,7 +149,7 @@ The `context` block is the experiment's own: describe the real domain and
 tech stack, since artifact workflows read it on every stage. Stage rules
 above mirror HEP Metadex; comment out a rule to lighten a stage.
 
-The [dune-metadex configuration](https://github.com/DUNE/dune-metadex/blob/main/openspec/config.yaml)
+The [DUNE Metadex configuration](https://github.com/DUNE/dune-metadex/blob/main/openspec/config.yaml)
 is the canonical worked example — it is the configuration the quick start was
 verified against.
 
@@ -280,14 +280,14 @@ The CI and issue-form steps are conditional on the host
 GitHub-hosted repositories copy the provided files verbatim, while
 repositories on other hosts wire the equivalent `valid: true` gate and
 replicate the issue-authoring convention in their own tooling — the kit
-ships GitHub implementations only. dune-metadex landed the workflow as [its
+ships GitHub implementations only. DUNE Metadex landed the workflow as [its
 own issue and PR](https://github.com/DUNE/dune-metadex/pull/4) and the
 issue form as [its own issue and
 PR](https://github.com/DUNE/dune-metadex/pull/6) before this documentation
 claimed them as steps.
 
 The fresh-repository quick start in the README is the verified dogfood path —
-those exact steps were performed on [dune-metadex](https://github.com/DUNE/dune-metadex). The existing-repository and
+those exact steps were performed on [DUNE Metadex](https://github.com/DUNE/dune-metadex). The existing-repository and
 agent-assisted sections above are documented variants of the same plumbing,
 not different mechanisms.
 
