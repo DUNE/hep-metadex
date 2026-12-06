@@ -16,11 +16,11 @@
 
 ## 3. Verification battery — the green side
 
-- [ ] 3.1 Re-run the audit: every expected rename applied (12 lines, 13 occurrences); every residual `dune-metadex` occurrence classifies as identifier or identity step; every keep-list assertion matches byte-for-byte (16 kept lines); "DUNE Metadex" appears at each expected site
-- [ ] 3.2 `openspec validate use-dune-metadex-name-in-prose --type change` and `openspec validate --specs`: `valid: true` on both (non-strict per ADR-0003; the fenced-scenario step warnings are the known issue every existing spec carries)
-- [ ] 3.3 `uv run tools/docs_site.py build`: the strict build passes with zero invalid links and anchors across the renamed docs and staged **reference content**, and the rendered site carries the "DUNE Metadex" name
-- [ ] 3.4 `uv run python -m unittest discover -s tools -p "*_test.py"`: the **maintainer toolchain** suite stays green — a regression check proving no tooling file moved
-- [ ] 3.5 Sweep the deliverables against issue #81's rules: identifiers byte-for-byte everywhere (zero git-tracked non-markdown matches); ADR decision content untouched beyond brand rendering; `openspec/changes/archive/**`, `site/`, `.site-src/`, kit files, workflows, and code untouched; no kit version bump and no changelog entry landed; `eic-metadex` and `sphenix-metadex` untouched
+- [x] 3.1 Re-run the audit: every expected rename applied (12 lines, 13 occurrences); every residual `dune-metadex` occurrence classifies as identifier or identity step; every keep-list assertion matches byte-for-byte (16 kept lines); "DUNE Metadex" appears at each expected site
+- [x] 3.2 `openspec validate use-dune-metadex-name-in-prose --type change` and `openspec validate --specs`: `valid: true` on both (non-strict per ADR-0003; the fenced-scenario step warnings are the known issue every existing spec carries)
+- [x] 3.3 `uv run tools/docs_site.py build`: the strict build passes with zero invalid links and anchors across the renamed docs and staged **reference content**, and the rendered site carries the "DUNE Metadex" name
+- [x] 3.4 `uv run python -m unittest discover -s tools -p "*_test.py"`: the **maintainer toolchain** suite stays green — a regression check proving no tooling file moved
+- [x] 3.5 Sweep the deliverables against issue #81's rules: identifiers byte-for-byte everywhere (zero git-tracked non-markdown matches); ADR decision content untouched beyond brand rendering; `openspec/changes/archive/**`, `site/`, `.site-src/`, kit files, workflows, and code untouched; no kit version bump and no changelog entry landed; `eic-metadex` and `sphenix-metadex` untouched
 
 ## 4. Implementation PR — open, then gate
 
