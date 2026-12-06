@@ -1,8 +1,8 @@
 ---
-description: "Bootstrap this repository onto the hep-metadex OpenSpec workflow - verify prerequisites, install the kit from a versioned release, declare the store reference, and reach doctor green (kit command)"
+description: "Bootstrap this repository onto the HEP Metadex OpenSpec workflow - verify prerequisites, install the kit from a versioned release, declare the store reference, and reach doctor green (kit command)"
 ---
 
-Bootstrap an uninitialized repository onto the hep-metadex OpenSpec workflow: prerequisites verified, workflow scaffolding installed from a versioned kit release, the store reference declared, `openspec doctor` green. Works for greenfield and brownfield repositories alike; in a brownfield repository the bootstrap is additive - existing code and CI stay untouched. This command automates the documented agent-assisted bootstrap prompt in the hep-metadex store's `docs/setup.md`; that prompt remains the fallback and the specification, and drift between the two is a defect.
+Bootstrap an uninitialized repository onto the HEP Metadex OpenSpec workflow: prerequisites verified, workflow scaffolding installed from a versioned kit release, the store reference declared, `openspec doctor` green. Works for greenfield and brownfield repositories alike; in a brownfield repository the bootstrap is additive - existing code and CI stay untouched. This command automates the documented agent-assisted bootstrap prompt in the HEP Metadex store's `docs/setup.md`; that prompt remains the fallback and the specification, and drift between the two is a defect.
 
 **Input**: Optionally pin a kit release version after `/hep-metadex-bootstrap` (e.g. `/hep-metadex-bootstrap 1.1.0` or `v1.1.0` - a leading `v` is tolerated and stripped). If omitted, the bootstrap installs the latest kit release. If the argument is anything other than a bare semver, stop with a usage report naming the expected form and install nothing.
 **Provided arguments**: $ARGUMENTS
@@ -19,7 +19,7 @@ Bootstrap an uninitialized repository onto the hep-metadex OpenSpec workflow: pr
      ```bash
      openspec --version
      ```
-   - The hep-metadex store is registered on this machine - `openspec store list` must show hep-metadex and its checkout location.
+   - The HEP Metadex store is registered on this machine - `openspec store list` must show hep-metadex and its checkout location.
    - The chosen release's artifacts are fetched into the temporary directory - `SHA256SUMS` first, then every file it lists (the bundle `metadex-kit-<version>.tar.gz` and the command asset `hep-metadex-bootstrap.md`):
      ```bash
      tmp="$(mktemp -d)"
@@ -71,7 +71,7 @@ Bootstrap an uninitialized repository onto the hep-metadex OpenSpec workflow: pr
    ```yaml
    schema: intent-driven
 
-   # Read-only connection to the hep-metadex OpenSpec Store.
+   # Read-only connection to the HEP Metadex OpenSpec Store.
    # Never add a `store:` line: this repository keeps its own specs and changes.
    references:
      - id: hep-metadex
@@ -112,7 +112,7 @@ The bootstrap ends with a report to the maintainer:
 - **What was installed** - the kit's files at their natural paths (scaffolding, `AGENTS.md` merged or fresh, the `.metadex-kit` provenance stamp, `KIT-MANIFEST.yaml`), the host-conditional outcome (GitHub files confirmed, or removed with the equivalents named), and the authored or references-extended `openspec/config.yaml`.
 - **The versions in play** - the release the executed command file came from, the installed kit's `version:`, the installed `openspec --version`, and any version-skew warning from step 1.
 - **The final `openspec doctor` output**, with the hep-metadex reference reported ok.
-- **Brownfield note** - if this repository already has code, confirm its real tech stack is recorded in `context:` and note that the first change here should be characterization-first: spec the seams as they behave today, agents drafting from the code, before anything changes (see `docs/setup.md` in the hep-metadex store).
+- **Brownfield note** - if this repository already has code, confirm its real tech stack is recorded in `context:` and note that the first change here should be characterization-first: spec the seams as they behave today, agents drafting from the code, before anything changes (see `docs/setup.md` in the HEP Metadex store).
 
 **Guardrails**
 - Create no change and write no implementation code in this repository - nothing lands in `openspec/changes/` and no source file is authored; the first change is the maintainer's to start.
@@ -121,4 +121,4 @@ The bootstrap ends with a report to the maintainer:
 - Stop on any prerequisite failure or checksum mismatch - the CLI missing or older than the release's declared pin, the store unregistered, an unparseable version argument, a failed fetch, a failed `sha256sum -c` - with a clear report naming what is missing, before anything is written to this repository.
 - Install the kit only from a versioned kit release with checksum verification - latest by default, an explicit pin accepted - never from the registered store checkout.
 - `AGENTS.md` is merge-guidance: merge the kit's pointers, never overwrite. The `.metadex-kit` provenance stamp and `KIT-MANIFEST.yaml` arrive via the bundle - never author them.
-- The documented agent-assisted bootstrap prompt in the hep-metadex store's `docs/setup.md` remains the fallback and the specification this command automates - mirror it; do not invent steps beyond it.
+- The documented agent-assisted bootstrap prompt in the HEP Metadex store's `docs/setup.md` remains the fallback and the specification this command automates - mirror it; do not invent steps beyond it.
