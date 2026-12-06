@@ -45,5 +45,5 @@ independent channels:
    copied from a HEP Metadex checkout at bootstrap time; it never flows
    through the store.
 
-[dune-metadex](https://github.com/DUNE/dune-metadex) is the first adopter,
+[DUNE Metadex](https://github.com/DUNE/dune-metadex) is the first adopter,
 proving the mechanism end to end.
