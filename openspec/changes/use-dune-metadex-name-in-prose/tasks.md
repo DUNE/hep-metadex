@@ -24,7 +24,7 @@
 
 ## 4. Implementation PR — open, then gate
 
-- [ ] 4.1 After the planning PR merges to `main`, cut the apply branch `81-apply-use-dune-metadex-name-in-prose` per the apply workflow, push, and open the implementation PR referencing issue #81; confirm the checks green: spec validation and the docs site build (the **kit reminder** stays green by construction — no kit path changes)
+- [x] 4.1 After the planning PR merges to `main`, cut the apply branch `81-apply-use-dune-metadex-name-in-prose` per the apply workflow, push, and open the implementation PR referencing issue #81; confirm the checks green: spec validation and the docs site build (the **kit reminder** stays green by construction — no kit path changes)
 - [ ] 4.2 Present the implementation PR at the **human review gate** — link, checks status, change summary — and wait for explicit merge-time approval; merge only on that approval (openspec-git-discipline; a task-list step is not the approval and the gate exempts no change type)
 
 ## 5. Archive — after the implementation PR merges (specs zone on `main`)
