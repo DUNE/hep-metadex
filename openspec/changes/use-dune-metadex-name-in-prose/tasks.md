@@ -25,11 +25,11 @@
 ## 4. Implementation PR — open, then gate
 
 - [x] 4.1 After the planning PR merges to `main`, cut the apply branch `81-apply-use-dune-metadex-name-in-prose` per the apply workflow, push, and open the implementation PR referencing issue #81; confirm the checks green: spec validation and the docs site build (the **kit reminder** stays green by construction — no kit path changes)
-- [ ] 4.2 Present the implementation PR at the **human review gate** — link, checks status, change summary — and wait for explicit merge-time approval; merge only on that approval (openspec-git-discipline; a task-list step is not the approval and the gate exempts no change type)
+- [x] 4.2 Present the implementation PR at the **human review gate** — link, checks status, change summary — and wait for explicit merge-time approval; merge only on that approval (openspec-git-discipline; a task-list step is not the approval and the gate exempts no change type)
 
 ## 5. Archive — after the implementation PR merges (specs zone on `main`)
 
-- [ ] 5.1 Run the **kit release gate**: `uv run tools/kit_release_gate.py 81` — it passes with no kit paths touched (design D3); on any failure, apply its pasteable fix; never a second bump (ADR-0010)
-- [ ] 5.2 Run OpenSpec Sync: the delta applies to the main spec — `adopter-onboarding`'s requirement body reads "the worked example, DUNE Metadex, has verified it" while its scenario steps keep the slug — commit as `docs(specs): sync main specs from use-dune-metadex-name-in-prose (#81)`
-- [ ] 5.3 Re-run `openspec validate --all` on the synced tree: `valid: true`
+- [x] 5.1 Run the **kit release gate**: `uv run tools/kit_release_gate.py 81` — it passes with no kit paths touched (design D3); on any failure, apply its pasteable fix; never a second bump (ADR-0010)
+- [x] 5.2 Run OpenSpec Sync: the delta applies to the main spec — `adopter-onboarding`'s requirement body reads "the worked example, DUNE Metadex, has verified it" while its scenario steps keep the slug — commit as `docs(specs): sync main specs from use-dune-metadex-name-in-prose (#81)`
+- [x] 5.3 Re-run `openspec validate --all` on the synced tree: `valid: true`
 - [ ] 5.4 Archive the change per the archive workflow; the archive commit is the one place `Closes #81` appears (AGENTS.md commit rules; design Migration Plan)

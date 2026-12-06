@@ -7,7 +7,7 @@ Defines the documented path a newcomer follows to adopt the **OpenSpec Store** a
 ## Requirements
 
 ### Requirement: Quick start from a fresh repository
-The README SHALL provide an adopter-facing quick start that takes a newcomer from a fresh **experiment repository** to a connected one — **workflow scaffolding** installed from a versioned kit release (checksum-verified and provenance-stamped), **Store reference** declared, doctor green, spec-validation CI and the issue form in place per the adopter's host — without requiring any other document. The quick start MUST claim a bootstrap step only once the worked example, dune-metadex, has verified it: the **experiment repository** gains the spec-validation workflow and the issue form before the documentation claims them as steps.
+The README SHALL provide an adopter-facing quick start that takes a newcomer from a fresh **experiment repository** to a connected one — **workflow scaffolding** installed from a versioned kit release (checksum-verified and provenance-stamped), **Store reference** declared, doctor green, spec-validation CI and the issue form in place per the adopter's host — without requiring any other document. The quick start MUST claim a bootstrap step only once the worked example, DUNE Metadex, has verified it: the **experiment repository** gains the spec-validation workflow and the issue form before the documentation claims them as steps.
 
 #### Scenario: A stranger bootstraps an experiment repository
 
