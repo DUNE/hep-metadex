@@ -1,6 +1,6 @@
 # Usage
 
-Day-to-day work with the hep-metadex [OpenSpec Store](../glossary/technical.md):
+Day-to-day work with the HEP Metadex [OpenSpec Store](../glossary/technical.md):
 the two flows that produce changes, the disciplines that keep them honest,
 and the lifecycle every change follows. For how the pieces are installed and
 connected, see [setup.md](setup.md).
