@@ -72,13 +72,13 @@ HEP Metadex store is this repository:
 | Path | Role |
 |------|------|
 | `.openspec-store/store.yaml` | Store identity metadata: `version: 1` and the [org-neutral](../glossary/domain.md) id `hep-metadex` |
-| `openspec/specs/` | The store's published [common capability](../glossary/domain.md) specifications |
-| `openspec/changes/` | In-flight common-spec changes (`openspec/changes/archive/` holds completed ones) |
+| `openspec/specs/` | The store's published specifications — its [self-specs](../glossary/technical.md) today, with [common capability](../glossary/domain.md) specs joining them as they land |
+| `openspec/changes/` | In-flight store changes, self-spec and common-spec alike (`openspec/changes/archive/` holds completed ones) |
 | `openspec/schemas/intent-driven/` | The local schema copy, part of the workflow scaffolding |
 | `.metadex-kit` | The kit version file — source-side it triggers the release workflow; installed from a [kit release](../glossary/technical.md) it is the experiment's provenance stamp ([ADR-0009](../adr/0009-distribute-workflow-scaffolding-as-versioned-kit-releases.md)) |
 | `KIT-MANIFEST.yaml` | The kit's bill of materials: every copy-list path with its ownership class and refresh route |
 | `CHANGELOG.md` | The kit changelog — the single source of GitHub release bodies (repository documentation, never shipped in the bundle) |
-| `.agents/`, `.opencode/`, `AGENTS.md`, `docs/` | Workflow scaffolding and documentation (the kit release channel) |
+| `.agents/`, `.opencode/`, `AGENTS.md`, `docs/` | Workflow scaffolding and the kit-shipped parts of `docs/` (the kit release channel); the rest of `docs/` is repo-local documentation |
 
 The registered content of the store is its specs and changes — that is what
 `--store hep-metadex` routes to and what a [Store reference](../glossary/technical.md)
