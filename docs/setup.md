@@ -64,6 +64,16 @@ in its repository, and improvements to common capability specs route to the
 store explicitly via [write-back](../glossary/domain.md) (see
 [usage.md](usage.md#write-back-improving-a-common-capability)).
 
+The channel split also routes new content. Behavior shared across
+experiments rides the store as a common capability spec, proposed via
+write-back; workflow machinery — the schema, stage rules, skills, commands,
+and host-conditional automation — rides the kit layers
+[ADR-0008](../adr/0008-route-workflow-conventions-to-kit-layers.md) assigns
+and reaches experiments through the kit release channel; material that
+belongs to a single repository, such as HEP Metadex's own documentation,
+rides neither. [CONTRIBUTING.md](../CONTRIBUTING.md)'s "Where Decisions
+Live" states the same routing rule for contributors.
+
 ## OpenSpec Store Layout
 
 A store is a standalone OpenSpec repository registered per machine. The
