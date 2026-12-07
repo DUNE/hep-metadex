@@ -6,7 +6,7 @@ systems across high-energy physics, published as an
 repository whose [common capability](glossary/domain.md) specifications any
 experiment can consume read-only — plus the
 [workflow scaffolding](glossary/technical.md) (schema, skills, commands,
-subagents) that experiments install by template.
+subagents) that experiments install from a versioned kit release.
 
 Content reaches an [experiment repository](glossary/domain.md) through two
 independent channels:
@@ -21,9 +21,10 @@ independent channels:
    at bootstrap time; it never flows through the store.
 
 [DUNE Metadex](https://github.com/DUNE/dune-metadex) is the first adopter, proving the mechanism end to end. The
-store currently launches with no common capability specs by design — the
-first is the immediate follow-up change — so early adopters connect to the
-workflow and grow with the store's first specs.
+store publishes its [self-specs](glossary/technical.md) — specifications of
+its own machinery — and launches with no common capability specs by design,
+so early adopters connect to the workflow and grow with the store's first
+shared specs.
 
 ## Quick Start
 

@@ -5,8 +5,8 @@ systems across high-energy physics — published as an
 [OpenSpec Store](../glossary/technical.md): a standalone, registered OpenSpec
 repository whose [common capability](../glossary/domain.md) specifications
 any experiment can consume read-only, plus the
-[workflow scaffolding](../glossary/technical.md) that experiments install by
-template.
+[workflow scaffolding](../glossary/technical.md) that experiments install
+from a versioned kit release.
 
 This site is the reading front door for evaluators and adopter maintainers.
 The [repository](../README.md) remains the adopter entry point with its quick
@@ -41,9 +41,9 @@ independent channels:
    [Store reference](../glossary/technical.md) declaration injects the
    store's [spec index](../glossary/technical.md) into the experiment's
    artifact workflows.
-2. **Workflow scaffolding replicates by template install.** The kit is
-   copied from a HEP Metadex checkout at bootstrap time; it never flows
-   through the store.
+2. **Workflow scaffolding replicates by versioned kit release.** The kit is
+   installed from a semantically versioned, checksum-verified GitHub
+   release at bootstrap time; it never flows through the store.
 
 [DUNE Metadex](https://github.com/DUNE/dune-metadex) is the first adopter,
 proving the mechanism end to end.

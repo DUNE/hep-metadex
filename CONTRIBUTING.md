@@ -78,3 +78,10 @@ discipline, skills, commands, the authoring-guidelines doc, and `.github/`
 for host-conditional automation — is decided by the kit-layering routing
 rule in
 [ADR-0008](adr/0008-route-workflow-conventions-to-kit-layers.md).
+
+Content follows the same split as the channels that carry it. Behavior or
+capability content shared across experiments rides the
+[OpenSpec Store](glossary/technical.md) as a common capability spec,
+proposed via write-back; workflow machinery rides the kit layers above and
+reaches experiments through the [kit release](glossary/technical.md)
+channel; material that belongs to this repository alone rides neither.
