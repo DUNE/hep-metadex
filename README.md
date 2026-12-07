@@ -6,7 +6,7 @@ systems across high-energy physics, published as an
 repository whose [common capability](glossary/domain.md) specifications any
 experiment can consume read-only — plus the
 [workflow scaffolding](glossary/technical.md) (schema, skills, commands,
-subagents) that experiments install by template.
+subagents) that experiments install from a versioned kit release.
 
 Content reaches an [experiment repository](glossary/domain.md) through two
 independent channels:
