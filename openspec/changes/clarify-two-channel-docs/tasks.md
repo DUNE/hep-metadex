@@ -18,9 +18,9 @@
 
 ## 2. Landing page and canonical channel-2 name (code zone)
 
-- [ ] 2.1 Rewrite the `docs/index.md` "What flows where" channel-2 item to the ADR-0009 mechanism — "**Workflow scaffolding** replicates by versioned **kit release**. The kit is installed from a semantically versioned, checksum-verified GitHub release at bootstrap time; it never flows through the store." — matching the README's channel-2 wording, and align the page's intro phrase ("that experiments install by template" → the versioned-release phrasing); commit as `docs(site): teach the versioned kit release mechanism on the landing page (#72)`
-- [ ] 2.2 Align the README.md intro — "(schema, skills, commands, subagents) that experiments install by template" names the versioned kit release instead (design D1); commit as `docs(readme): name channel 2 by its release mechanism in the intro (#72)`
-- [ ] 2.3 Align the `docs/hsf-affiliation.md` applicability bullet — "workflow scaffolding installed by template" becomes "installed from a versioned kit release"; commit as `docs(governance): align the applicability bullet's channel-2 name (#72)`
+- [x] 2.1 Rewrite the `docs/index.md` "What flows where" channel-2 item to the ADR-0009 mechanism — "**Workflow scaffolding** replicates by versioned **kit release**. The kit is installed from a semantically versioned, checksum-verified GitHub release at bootstrap time; it never flows through the store." — matching the README's channel-2 wording, and align the page's intro phrase ("that experiments install by template" → the versioned-release phrasing); commit as `docs(site): teach the versioned kit release mechanism on the landing page (#72)`
+- [x] 2.2 Align the README.md intro — "(schema, skills, commands, subagents) that experiments install by template" names the versioned kit release instead (design D1); commit as `docs(readme): name channel 2 by its release mechanism in the intro (#72)`
+- [x] 2.3 Align the `docs/hsf-affiliation.md` applicability bullet — "workflow scaffolding installed by template" becomes "installed from a versioned kit release"; commit as `docs(governance): align the applicability bullet's channel-2 name (#72)`
 
 ## 3. Reconciliation and content routing (code zone)
 
