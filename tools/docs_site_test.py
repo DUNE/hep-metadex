@@ -268,6 +268,18 @@ class RewritePageLinksTest(unittest.TestCase):
         self.assertEqual(rewritten, text)
         self.assertEqual(count, 0)
 
+    def test_passes_in_tree_docs_links_through_unrewritten(self):
+        text = (
+            "**Adopting an experiment** — [setup.md](setup.md) walks a fresh "
+            "repository to a connected one; [harnesses/opencode.md]"
+            "(harnesses/opencode.md) covers the agent harness.\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "docs/index.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
     def test_leaves_fenced_links_untouched_on_staged_pages(self):
         text = (
             "```text\n"
@@ -276,6 +288,195 @@ class RewritePageLinksTest(unittest.TestCase):
         )
         rewritten, count = docs_site.rewrite_page_links(
             text, REPO_URL, "glossary/technical.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+
+class RewriteRootFilePageLinksTest(unittest.TestCase):
+    """Root-relative links from a staged repository-root file's page.
+
+    A repository-root file such as CONTRIBUTING.md stages at
+    ``reference/CONTRIBUTING.md``, so its links to repository paths carry
+    no ``../`` prefix and must still resolve by the two-tier rule: in-site
+    and ``docs/`` targets map to staged pages — passing through
+    byte-identical when the staged geometry already resolves them — while
+    everything else, including trailing-slash directory targets, lands on
+    the GitHub tier. Non-relative targets (scheme-absolute URLs,
+    ``mailto:``, pure ``#fragment`` links, root-absolute site paths) and
+    fenced example links stay untouched.
+    """
+
+    def test_passes_root_relative_glossary_links_through_unrewritten(self):
+        text = (
+            "This policy is deliberately [org-agnostic](glossary/domain.md): "
+            "it names no organization-specific process.\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_passes_root_relative_adr_file_links_through_unrewritten(self):
+        text = (
+            "Spec-validation CI gates on `valid: true` ([ADR-0003]"
+            "(adr/0003-fenced-gherkin-single-source-validation-gate.md)).\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_rewrites_root_relative_docs_links_to_the_staged_docs_page(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "The documented pattern lives in [docs/usage.md](docs/usage.md).",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "The documented pattern lives in [docs/usage.md](../usage.md).",
+        )
+        self.assertEqual(count, 1)
+
+    def test_preserves_fragments_on_root_relative_docs_rewrites(self):
+        rewritten, _ = docs_site.rewrite_page_links(
+            "Keep the [change lifecycle](docs/usage.md#the-change-lifecycle) in order.",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "Keep the [change lifecycle](../usage.md#the-change-lifecycle) in order.",
+        )
+
+    def test_rewrites_root_relative_dot_github_links_to_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "New issues open through the [change form]"
+            "(.github/ISSUE_TEMPLATE/change.yml).",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "New issues open through the [change form]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/"
+            ".github/ISSUE_TEMPLATE/change.yml).",
+        )
+        self.assertEqual(count, 1)
+
+    def test_rewrites_root_relative_dot_agents_links_to_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "The [glossary skill](.agents/skills/glossary/SKILL.md) enforces "
+            "this in review.",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "The [glossary skill]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/"
+            ".agents/skills/glossary/SKILL.md) enforces this in review.",
+        )
+        self.assertEqual(count, 1)
+
+    def test_rewrites_trailing_slash_directory_targets_to_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "Decision records live as ADRs in [adr/](adr/).",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "Decision records live as ADRs in [adr/]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/adr/).",
+        )
+        self.assertEqual(count, 1)
+
+    def test_resolves_escaping_readme_links_from_the_repo_root(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "The [repository root](../README.md) stays the adopter entry point.",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "The [repository root]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/README.md)"
+            " stays the adopter entry point.",
+        )
+        self.assertEqual(count, 1)
+
+    def test_rewrites_only_the_links_that_need_it_on_a_contributing_page(self):
+        text = (
+            "This policy is [org-agnostic](glossary/domain.md): issues open "
+            "through the [change form](.github/ISSUE_TEMPLATE/change.yml), "
+            "the [change lifecycle](docs/usage.md#the-change-lifecycle) "
+            "governs the work, and decision records live in [adr/](adr/).\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(
+            rewritten,
+            "This policy is [org-agnostic](glossary/domain.md): issues open "
+            "through the [change form](https://github.com/DUNE/hep-metadex/"
+            "blob/main/.github/ISSUE_TEMPLATE/change.yml), the "
+            "[change lifecycle](../usage.md#the-change-lifecycle) governs "
+            "the work, and decision records live in [adr/]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/adr/).\n",
+        )
+        self.assertEqual(count, 3)
+
+    def test_leaves_fenced_example_links_untouched(self):
+        text = (
+            "```text\n"
+            "See [usage](docs/usage.md), the [change form]"
+            "(.github/ISSUE_TEMPLATE/change.yml), and [adr/](adr/).\n"
+            "```\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_leaves_scheme_absolute_urls_untouched(self):
+        text = "The [repository](https://github.com/DUNE/hep-metadex) hosts everything."
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_leaves_mailto_links_untouched(self):
+        text = "Write the [maintainers](mailto:metadex-maintainers@example.org) first."
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_leaves_pure_fragment_links_untouched(self):
+        text = (
+            "Jump back to [top](#section) or the "
+            "[glossary discipline](#glossary-discipline) for terminology.\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_leaves_root_absolute_paths_untouched(self):
+        text = (
+            "The [site glossary](/reference/glossary/domain.md) is reachable "
+            "from the site root.\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
         )
         self.assertEqual(rewritten, text)
         self.assertEqual(count, 0)

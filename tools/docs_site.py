@@ -4,16 +4,18 @@ Stages ``docs/`` plus the four reference roots (``glossary/``, ``adr/``,
 ``openspec/specs/``, ``openspec/changes/archive/`` — the archive at the
 canonical planning artifacts only) into a scratch ``.site-src/`` tree,
 the reference content mirroring repository paths under ``reference/``,
-and rewrites every out-of-tree relative link (any inline link whose
-target begins with ``../``) by the two-tier rule — targets under the
-in-site reference roots resolve to the staged ``reference/`` pages,
-``docs/`` targets resolve to the staged docs pages, and every other
-target becomes an absolute GitHub blob URL derived from the
-``repo_url`` setting of the committed ``zensical.toml`` — then derives a
-Reference navigation section over the staged reference pages and drives
-Zensical against a derived config whose nav carries the committed docs
-sections plus that appended Reference section, so the strict build sees
-only pages, links, and navigation it can resolve.
+and rewrites every relative inline link by the two-tier rule —
+non-relative targets (scheme-absolute URLs, ``mailto:``, pure
+``#fragment`` links, and ``/``-root-absolute paths) pass through
+untouched, targets under the in-site reference roots resolve to the
+staged ``reference/`` pages, ``docs/`` targets resolve to the staged
+docs pages, and every other target — including trailing-slash
+directory targets — becomes an absolute GitHub blob URL derived from
+the ``repo_url`` setting of the committed ``zensical.toml`` — then
+derives a Reference navigation section over the staged reference pages
+and drives Zensical against a derived config whose nav carries the
+committed docs sections plus that appended Reference section, so the
+strict build sees only pages, links, and navigation it can resolve.
 
 Usage (from the repository root):
 
@@ -38,9 +40,16 @@ DERIVED_CONFIG_NAME = ".site-src.toml"
 DERIVED_DOCS_DIR = ".site-src"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# An inline Markdown link whose target escapes the docs tree, with an
-# optional trailing #fragment.
-_OUT_OF_TREE_LINK = re.compile(r"\]\((\.\./[^)\s]+?)(#[^)\s]*)?\)")
+# An inline Markdown link: any target, plus an optional trailing
+# #fragment. Every inline link matches — deciding which links are
+# out-of-tree is the resolver's job (_resolve_link_target skips
+# non-relative targets and maps the rest by the two-tier rule).
+_OUT_OF_TREE_LINK = re.compile(r"\]\(([^)\s]+?)(#[^)\s]*)?\)")
+# A link target that is not a repository-relative path: a scheme
+# reference such as ``https://`` or ``mailto:`` (the scheme class
+# cannot cross a ``/``, so a colon in a later path segment stays
+# relative), a pure ``#fragment``, or a ``/``-root-absolute path.
+_NON_RELATIVE_TARGET = re.compile(r"(?:[A-Za-z][A-Za-z0-9+.-]*:|#|/)")
 # A fenced code block delimiter: ``` (optionally indented up to three
 # spaces, optionally with an info string after the backticks).
 _FENCE_LINE = re.compile(r"^\s{0,3}```")
@@ -93,7 +102,7 @@ class DocsSiteError(Exception):
 
 
 def rewrite_out_of_tree_links(text: str, repo_url: str) -> tuple[str, int]:
-    """Rewrite a docs page's ``../``-escaping links by the two-tier rule.
+    """Rewrite a docs page's out-of-tree links by the two-tier rule.
 
     Backward-compatible entry point for docs pages staged from the top
     of ``docs/``; code that knows a page's repository path should call
@@ -105,13 +114,16 @@ def rewrite_out_of_tree_links(text: str, repo_url: str) -> tuple[str, int]:
 def rewrite_page_links(
     text: str, repo_url: str, page_repo_path: str
 ) -> tuple[str, int]:
-    """Rewrite a staged page's ``../``-escaping links by the two-tier rule.
+    """Rewrite a staged page's relative links by the two-tier rule.
 
-    Each escaping link's target is resolved against the page's
+    Each relative link's target is resolved against the page's
     repository path and mapped (design D3): targets under the in-site
     roots resolve to ``reference/<repo-path>``, ``docs/`` targets
-    resolve to the staged docs page, and anything else becomes
-    ``{repo_url}/blob/main/{path}``. Any ``#anchor`` fragment is kept on
+    resolve to the staged docs page, and anything else — including
+    trailing-slash directory targets — becomes
+    ``{repo_url}/blob/main/{path}``. Non-relative targets (scheme
+    URLs, ``mailto:``, pure ``#fragment`` links, and ``/``-root-absolute
+    paths) pass through untouched. Any ``#anchor`` fragment is kept on
     every tier, and a link whose staged geometry already resolves it to
     the mapped page passes through unchanged. Links inside fenced code
     blocks are example text, not navigation, and are left untouched.
@@ -153,16 +165,27 @@ def _rewrite_line(
 def _resolve_link_target(
     page_repo_path: str, target: str, repo_url: str
 ) -> str | None:
-    """Map one ``../``-escaping target to its staged or GitHub URL.
+    """Map one relative link target to its staged or GitHub URL.
 
-    Resolves ``target`` against the page's repository directory and
-    applies the two-tier rule (design D3). Returns None when the staged
-    tree's mirrored geometry already resolves ``target`` to the mapped
-    page, so the link passes through byte-identical.
+    Non-relative targets — scheme references such as ``https://`` and
+    ``mailto:``, pure ``#fragment`` links, and ``/``-root-absolute
+    paths — are not repository paths and return None, so the link
+    passes through byte-identical. A relative target ending in ``/``
+    is a directory, not a page: the site stages no directory index
+    pages, so it lands on the GitHub tier with its trailing slash
+    preserved. Every other target is resolved against the page's
+    repository directory and mapped by the two-tier rule (design D3).
+    Returns None when the staged tree's mirrored geometry already
+    resolves ``target`` to the mapped page, so the link passes through
+    byte-identical.
     """
+    if _NON_RELATIVE_TARGET.match(target):
+        return None
     repo_target = _resolve_relative_target(
         posixpath.dirname(page_repo_path), target
     )
+    if target.endswith("/"):
+        return repo_url.rstrip("/") + "/blob/main/" + repo_target + "/"
     if repo_target.startswith(_IN_SITE_ROOTS):
         staged_target = _REFERENCE_PREFIX + repo_target
     elif repo_target.startswith(_DOCS_ROOT):
