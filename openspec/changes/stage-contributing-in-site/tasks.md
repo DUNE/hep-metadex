@@ -36,15 +36,15 @@
 
 ## 4. Configuration comment and glossary row (code zone)
 
-- [ ] 4.1 Update `zensical.toml`'s header comment: the wrapper stages CONTRIBUTING.md as a fifth single-file root beside the four reference roots and derives the Contributing section before the Reference navigation; the hosting-move edit set is unchanged (`repo_url`, `site_url`, the avatar URL) (design, Migration Plan)
-- [ ] 4.2 Add the **in-site root** row to `glossary/technical.md` — a new row only, no edits to existing content, citing ADR-0018 where load-bearing (proposal, Glossary term bullet; ADR-0018 follow-up)
-- [ ] 4.3 Commit the comment as `docs(site): name the CONTRIBUTING.md staged root in the config header comment (#83)` and the glossary row as `docs(glossary): define in-site root (#83)` — code zone
+- [x] 4.1 Update `zensical.toml`'s header comment: the wrapper stages CONTRIBUTING.md as a fifth single-file root beside the four reference roots and derives the Contributing section before the Reference navigation; the hosting-move edit set is unchanged (`repo_url`, `site_url`, the avatar URL) (design, Migration Plan)
+- [x] 4.2 Add the **in-site root** row to `glossary/technical.md` — a new row only, no edits to existing content, citing ADR-0018 where load-bearing (proposal, Glossary term bullet; ADR-0018 follow-up)
+- [x] 4.3 Commit the comment as `docs(site): name the CONTRIBUTING.md staged root in the config header comment (#83)` and the glossary row as `docs(glossary): define in-site root (#83)` — code zone
 
 ## 5. Strict-build verification on the enlarged site (code zone)
 
-- [ ] 5.1 Run `uv run tools/docs_site.py build` locally: strict mode exits green over the enlarged site with zero invalid links and zero invalid anchors, the staged-page count growing by exactly one Contributing page (design D6; spec: `docs-site`, "Contribution-policy staging", "Strict link validation gate")
-- [ ] 5.2 Built-HTML marker checks on `site/`: the sidebar presents the Contributing section between Maintainers and Reference; the landing page's Contributing bullet resolves to the staged page, not GitHub; on the staged page one glossary link resolves to the staged glossary page, one `docs/` link resolves to the staged docs page, the `.github/` and `.agents/` links resolve to GitHub, and the `adr/` directory link resolves to GitHub; the fenced code block renders with its example commit lines intact; no staged copy carries front-matter (design D6; spec: `docs-site`, "Out-of-tree link resolution", "Site landing page and full navigation")
-- [ ] 5.3 Change-scope sweep: `git status` shows zero edits under `docs/`, `CONTRIBUTING.md`, `openspec/specs/`, and `openspec/changes/archive/`; the `glossary/` diff is exactly the one new row; no path on `KIT-MANIFEST.yaml`'s copy-list is touched and no `.metadex-kit` bump occurs, so the **Kit reminder** stays green (spec: `docs-site`, "Contribution-policy staging", "Documentation paths and scaffolding untouched")
+- [x] 5.1 Run `uv run tools/docs_site.py build` locally: strict mode exits green over the enlarged site with zero invalid links and zero invalid anchors, the staged-page count growing by exactly one Contributing page (design D6; spec: `docs-site`, "Contribution-policy staging", "Strict link validation gate")
+- [x] 5.2 Built-HTML marker checks on `site/`: the sidebar presents the Contributing section between Maintainers and Reference; the landing page's Contributing bullet resolves to the staged page, not GitHub; on the staged page one glossary link resolves to the staged glossary page, one `docs/` link resolves to the staged docs page, the `.github/` and `.agents/` links resolve to GitHub, and the `adr/` directory link resolves to GitHub; the fenced code block renders with its example commit lines intact; no staged copy carries front-matter (design D6; spec: `docs-site`, "Out-of-tree link resolution", "Site landing page and full navigation")
+- [x] 5.3 Change-scope sweep: `git status` shows zero edits under `docs/`, `CONTRIBUTING.md`, `openspec/specs/`, and `openspec/changes/archive/`; the `glossary/` diff is exactly the one new row; no path on `KIT-MANIFEST.yaml`'s copy-list is touched and no `.metadex-kit` bump occurs, so the **Kit reminder** stays green (spec: `docs-site`, "Contribution-policy staging", "Documentation paths and scaffolding untouched")
 
 ## 6. Verification and completion
 
