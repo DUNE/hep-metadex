@@ -257,6 +257,44 @@ class RewritePageLinksTest(unittest.TestCase):
             rewritten, "See the [domain glossary](../glossary/domain.md)."
         )
 
+    def test_resolves_escaping_contributing_links_to_the_staged_page(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "See [CONTRIBUTING.md](../CONTRIBUTING.md) for the policy.",
+            REPO_URL,
+            "docs/index.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "See [CONTRIBUTING.md](reference/CONTRIBUTING.md) for the policy.",
+        )
+        self.assertEqual(count, 1)
+
+    def test_preserves_fragments_on_contributing_link_flips(self):
+        rewritten, _ = docs_site.rewrite_page_links(
+            "Start with [the pull-request rules](../CONTRIBUTING.md#pull-requests).",
+            REPO_URL,
+            "docs/index.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "Start with [the pull-request rules]"
+            "(reference/CONTRIBUTING.md#pull-requests).",
+        )
+
+    def test_keeps_look_alike_paths_on_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "The [backup](../CONTRIBUTING.md.bak) is not a staged page.",
+            REPO_URL,
+            "docs/index.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "The [backup]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/CONTRIBUTING.md.bak)"
+            " is not a staged page.",
+        )
+        self.assertEqual(count, 1)
+
     def test_passes_geometry_preserving_links_through_unrewritten(self):
         text = (
             "ADR-0005 [distributes the gate]"
@@ -1142,6 +1180,67 @@ class StageReferenceRootTest(unittest.TestCase):
                 adr, "adr", root / ".site-src", REPO_URL
             )
             self.assertEqual((pages, rewritten), (2, 1))
+
+
+class StageSingleFileRootTest(unittest.TestCase):
+    """Single-file staging into the mirrored reference/ tree (design D1).
+
+    stage_single_file_root stages one repository-root Markdown file —
+    CONTRIBUTING.md — at ``reference/<repo_path>``, rewriting its links
+    by the two-tier rule from that repository path, exactly as a
+    directory root stages its pages. A missing source stages nothing,
+    mirroring the missing-root behavior, and the source file is never
+    modified.
+    """
+
+    def test_stages_the_file_with_its_links_rewritten_from_the_repo_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = (
+                "# Contributing\n"
+                "\n"
+                "See the [change lifecycle](docs/usage.md) and open issues "
+                "through the [change form](.github/ISSUE_TEMPLATE/change.yml).\n"
+            )
+            _write_files(root, {"CONTRIBUTING.md": text})
+            staging = root / ".site-src"
+            pages, rewritten = docs_site.stage_single_file_root(
+                root / "CONTRIBUTING.md", "CONTRIBUTING.md", staging, REPO_URL
+            )
+            staged = (
+                staging / "reference" / "CONTRIBUTING.md"
+            ).read_text(encoding="utf-8")
+            self.assertEqual(
+                staged,
+                "# Contributing\n"
+                "\n"
+                "See the [change lifecycle](../usage.md) and open issues "
+                "through the [change form]"
+                "(https://github.com/DUNE/hep-metadex/blob/main/"
+                ".github/ISSUE_TEMPLATE/change.yml).\n",
+            )
+            self.assertEqual((pages, rewritten), (1, 2))
+
+    def test_never_modifies_the_source_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = "See the [change lifecycle](docs/usage.md).\n"
+            source = root / "CONTRIBUTING.md"
+            _write_files(root, {source.name: text})
+            docs_site.stage_single_file_root(
+                source, "CONTRIBUTING.md", root / ".site-src", REPO_URL
+            )
+            self.assertEqual(source.read_text(encoding="utf-8"), text)
+
+    def test_skips_a_missing_source_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staging = root / ".site-src"
+            pages, rewritten = docs_site.stage_single_file_root(
+                root / "CONTRIBUTING.md", "CONTRIBUTING.md", staging, REPO_URL
+            )
+            self.assertEqual((pages, rewritten), (0, 0))
+            self.assertFalse((staging / "reference" / "CONTRIBUTING.md").exists())
 
 
 class StageReferenceContentTest(unittest.TestCase):

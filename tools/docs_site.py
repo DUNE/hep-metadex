@@ -2,7 +2,9 @@
 
 Stages ``docs/`` plus the four reference roots (``glossary/``, ``adr/``,
 ``openspec/specs/``, ``openspec/changes/archive/`` — the archive at the
-canonical planning artifacts only) into a scratch ``.site-src/`` tree,
+canonical planning artifacts only) and the single-file in-site root
+``CONTRIBUTING.md`` at the repository root into a scratch ``.site-src/``
+tree,
 the reference content mirroring repository paths under ``reference/``,
 and rewrites every relative inline link by the two-tier rule —
 non-relative targets (scheme-absolute URLs, ``mailto:``, pure
@@ -64,6 +66,12 @@ _IN_SITE_ROOTS = (
     "openspec/specs/",
     "openspec/changes/archive/",
 )
+# Single-file in-site roots (design D1): repository files that stage as
+# one site page each, mirroring their repository path under reference/.
+# Directory entries prefix-match on their trailing slash; a file entry
+# matches its exact repository path — a bare-filename prefix match
+# would swallow look-alikes such as CONTRIBUTING.md.bak.
+_IN_SITE_FILES = ("CONTRIBUTING.md",)
 _DOCS_ROOT = "docs/"
 _REFERENCE_PREFIX = "reference/"
 # Markdown companions that stay unstaged in every reference root (design
@@ -188,6 +196,8 @@ def _resolve_link_target(
         return repo_url.rstrip("/") + "/blob/main/" + repo_target + "/"
     if repo_target.startswith(_IN_SITE_ROOTS):
         staged_target = _REFERENCE_PREFIX + repo_target
+    elif repo_target in _IN_SITE_FILES:
+        staged_target = _staged_page_path(repo_target)
     elif repo_target.startswith(_DOCS_ROOT):
         staged_target = repo_target[len(_DOCS_ROOT) :]
     else:
@@ -426,6 +436,30 @@ def stage_reference_root(
     return pages, rewritten
 
 
+def stage_single_file_root(
+    source: Path, repo_path: str, staging_dir: Path, repo_url: str
+) -> tuple[int, int]:
+    """Stage one single-file in-site root into ``staging_dir``.
+
+    A repository-root Markdown file such as CONTRIBUTING.md (design D1)
+    stages at ``<staging_dir>/<staged page path>`` — mirroring its
+    repository path under ``reference/`` — with its links rewritten by
+    the two-tier rule from that repository path, exactly as a directory
+    root stages its pages. A missing source stages nothing: the real
+    repository has the file, so a missing one simply skips, mirroring
+    the missing-root behavior. The staging directory is never wiped
+    here — :func:`stage_docs` owns the once-per-run wipe, and the
+    source file is only ever read. Returns the number of pages staged
+    and links rewritten.
+    """
+    if not source.is_file():
+        return 0, 0
+    rewritten = _stage_markdown_page(
+        source, repo_path, staging_dir / _staged_page_path(repo_path), repo_url
+    )
+    return 1, rewritten
+
+
 def stage_reference_content(
     source_roots: dict[str, Path], staging_dir: Path, repo_url: str
 ) -> tuple[int, int]:
@@ -647,6 +681,15 @@ def main(argv: list[str] | None = None) -> int:
             REPO_ROOT / STAGING_DIR_NAME,
             repo_url,
         )
+        for file_repo_path in _IN_SITE_FILES:
+            file_pages, file_rewritten = stage_single_file_root(
+                REPO_ROOT / file_repo_path,
+                file_repo_path,
+                REPO_ROOT / STAGING_DIR_NAME,
+                repo_url,
+            )
+            reference_pages += file_pages
+            reference_rewritten += file_rewritten
         reference_nav = derive_reference_nav(REPO_ROOT / STAGING_DIR_NAME)
         (REPO_ROOT / DERIVED_CONFIG_NAME).write_text(
             derive_config_text(config, reference_nav), encoding="utf-8"
