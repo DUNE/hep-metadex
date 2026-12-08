@@ -2,18 +2,24 @@
 
 Stages ``docs/`` plus the four reference roots (``glossary/``, ``adr/``,
 ``openspec/specs/``, ``openspec/changes/archive/`` — the archive at the
-canonical planning artifacts only) into a scratch ``.site-src/`` tree,
+canonical planning artifacts only) and the single-file in-site root
+``CONTRIBUTING.md`` at the repository root into a scratch ``.site-src/``
+tree,
 the reference content mirroring repository paths under ``reference/``,
-and rewrites every out-of-tree relative link (any inline link whose
-target begins with ``../``) by the two-tier rule — targets under the
-in-site reference roots resolve to the staged ``reference/`` pages,
-``docs/`` targets resolve to the staged docs pages, and every other
-target becomes an absolute GitHub blob URL derived from the
-``repo_url`` setting of the committed ``zensical.toml`` — then derives a
-Reference navigation section over the staged reference pages and drives
-Zensical against a derived config whose nav carries the committed docs
-sections plus that appended Reference section, so the strict build sees
-only pages, links, and navigation it can resolve.
+and rewrites every relative inline link by the two-tier rule —
+non-relative targets (scheme-absolute URLs, ``mailto:``, pure
+``#fragment`` links, and ``/``-root-absolute paths) pass through
+untouched, targets under the in-site reference roots resolve to the
+staged ``reference/`` pages, ``docs/`` targets resolve to the staged
+docs pages, and every other target — including trailing-slash
+directory targets — becomes an absolute GitHub blob URL derived from
+the ``repo_url`` setting of the committed ``zensical.toml`` — then
+derives the generated nav sections in order — Contributing over the
+staged single-file root, then Reference over the staged reference
+pages — and drives Zensical against a derived config whose nav carries
+the committed docs sections plus those appended generated sections, so
+the strict build sees only pages, links, and navigation it can
+resolve.
 
 Usage (from the repository root):
 
@@ -38,9 +44,16 @@ DERIVED_CONFIG_NAME = ".site-src.toml"
 DERIVED_DOCS_DIR = ".site-src"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# An inline Markdown link whose target escapes the docs tree, with an
-# optional trailing #fragment.
-_OUT_OF_TREE_LINK = re.compile(r"\]\((\.\./[^)\s]+?)(#[^)\s]*)?\)")
+# An inline Markdown link: any target, plus an optional trailing
+# #fragment. Every inline link matches — deciding which links are
+# out-of-tree is the resolver's job (_resolve_link_target skips
+# non-relative targets and maps the rest by the two-tier rule).
+_OUT_OF_TREE_LINK = re.compile(r"\]\(([^)\s]+?)(#[^)\s]*)?\)")
+# A link target that is not a repository-relative path: a scheme
+# reference such as ``https://`` or ``mailto:`` (the scheme class
+# cannot cross a ``/``, so a colon in a later path segment stays
+# relative), a pure ``#fragment``, or a ``/``-root-absolute path.
+_NON_RELATIVE_TARGET = re.compile(r"(?:[A-Za-z][A-Za-z0-9+.-]*:|#|/)")
 # A fenced code block delimiter: ``` (optionally indented up to three
 # spaces, optionally with an info string after the backticks).
 _FENCE_LINE = re.compile(r"^\s{0,3}```")
@@ -55,6 +68,12 @@ _IN_SITE_ROOTS = (
     "openspec/specs/",
     "openspec/changes/archive/",
 )
+# Single-file in-site roots (design D1): repository files that stage as
+# one site page each, mirroring their repository path under reference/.
+# Directory entries prefix-match on their trailing slash; a file entry
+# matches its exact repository path — a bare-filename prefix match
+# would swallow look-alikes such as CONTRIBUTING.md.bak.
+_IN_SITE_FILES = ("CONTRIBUTING.md",)
 _DOCS_ROOT = "docs/"
 _REFERENCE_PREFIX = "reference/"
 # Markdown companions that stay unstaged in every reference root (design
@@ -76,6 +95,12 @@ _REFERENCE_NAV_SECTIONS = (
     ("openspec/specs", "Specifications"),
     (_ARCHIVE_REPO_DIR, "Change Archive"),
 )
+# The nav section title each staged single-file root derives in the
+# generated nav (design D4) — the same configuration-carries-titles
+# pattern as _REFERENCE_NAV_SECTIONS, keyed by the file root's
+# repository path. Each section lists one entry: the root's staged
+# page, titled by the existing H1 rule.
+_FILE_NAV_SECTION_TITLES = {"CONTRIBUTING.md": "Contributing"}
 # The canonical archive artifacts (design D2) in their fixed nav order,
 # with the label each takes when the page's first heading is not an H1.
 _ARCHIVE_ARTIFACT_LABELS = {
@@ -93,7 +118,7 @@ class DocsSiteError(Exception):
 
 
 def rewrite_out_of_tree_links(text: str, repo_url: str) -> tuple[str, int]:
-    """Rewrite a docs page's ``../``-escaping links by the two-tier rule.
+    """Rewrite a docs page's out-of-tree links by the two-tier rule.
 
     Backward-compatible entry point for docs pages staged from the top
     of ``docs/``; code that knows a page's repository path should call
@@ -105,13 +130,16 @@ def rewrite_out_of_tree_links(text: str, repo_url: str) -> tuple[str, int]:
 def rewrite_page_links(
     text: str, repo_url: str, page_repo_path: str
 ) -> tuple[str, int]:
-    """Rewrite a staged page's ``../``-escaping links by the two-tier rule.
+    """Rewrite a staged page's relative links by the two-tier rule.
 
-    Each escaping link's target is resolved against the page's
+    Each relative link's target is resolved against the page's
     repository path and mapped (design D3): targets under the in-site
     roots resolve to ``reference/<repo-path>``, ``docs/`` targets
-    resolve to the staged docs page, and anything else becomes
-    ``{repo_url}/blob/main/{path}``. Any ``#anchor`` fragment is kept on
+    resolve to the staged docs page, and anything else — including
+    trailing-slash directory targets — becomes
+    ``{repo_url}/blob/main/{path}``. Non-relative targets (scheme
+    URLs, ``mailto:``, pure ``#fragment`` links, and ``/``-root-absolute
+    paths) pass through untouched. Any ``#anchor`` fragment is kept on
     every tier, and a link whose staged geometry already resolves it to
     the mapped page passes through unchanged. Links inside fenced code
     blocks are example text, not navigation, and are left untouched.
@@ -153,18 +181,31 @@ def _rewrite_line(
 def _resolve_link_target(
     page_repo_path: str, target: str, repo_url: str
 ) -> str | None:
-    """Map one ``../``-escaping target to its staged or GitHub URL.
+    """Map one relative link target to its staged or GitHub URL.
 
-    Resolves ``target`` against the page's repository directory and
-    applies the two-tier rule (design D3). Returns None when the staged
-    tree's mirrored geometry already resolves ``target`` to the mapped
-    page, so the link passes through byte-identical.
+    Non-relative targets — scheme references such as ``https://`` and
+    ``mailto:``, pure ``#fragment`` links, and ``/``-root-absolute
+    paths — are not repository paths and return None, so the link
+    passes through byte-identical. A relative target ending in ``/``
+    is a directory, not a page: the site stages no directory index
+    pages, so it lands on the GitHub tier with its trailing slash
+    preserved. Every other target is resolved against the page's
+    repository directory and mapped by the two-tier rule (design D3).
+    Returns None when the staged tree's mirrored geometry already
+    resolves ``target`` to the mapped page, so the link passes through
+    byte-identical.
     """
+    if _NON_RELATIVE_TARGET.match(target):
+        return None
     repo_target = _resolve_relative_target(
         posixpath.dirname(page_repo_path), target
     )
+    if target.endswith("/"):
+        return repo_url.rstrip("/") + "/blob/main/" + repo_target + "/"
     if repo_target.startswith(_IN_SITE_ROOTS):
         staged_target = _REFERENCE_PREFIX + repo_target
+    elif repo_target in _IN_SITE_FILES:
+        staged_target = _staged_page_path(repo_target)
     elif repo_target.startswith(_DOCS_ROOT):
         staged_target = repo_target[len(_DOCS_ROOT) :]
     else:
@@ -225,21 +266,24 @@ def load_config(config_path: Path) -> dict:
     return config
 
 
-def derive_config_text(config: dict, reference_nav: dict | None = None) -> str:
+def derive_config_text(
+    config: dict, generated_nav: list[dict] | None = None
+) -> str:
     """Return a derived config whose ``docs_dir`` points at the staging tree.
 
     Every other setting passes through unchanged. The derived file lives at
     the repository root because ``docs_dir`` resolves relative to the config
-    file and Zensical rejects ``docs_dir = "."``. ``reference_nav`` — the
-    section :func:`derive_reference_nav` returns — is appended after the
-    committed nav's sections when the staged tree holds reference pages;
-    None (or omitted) leaves the nav exactly as committed.
+    file and Zensical rejects ``docs_dir = "."``. ``generated_nav`` — the
+    ordered sections :func:`derive_generated_nav` returns — is appended
+    section by section after the committed nav's sections when the staged
+    tree holds generated pages; None (or omitted) leaves the nav exactly
+    as committed.
     """
     derived = copy.deepcopy(config)
     project = derived.setdefault("project", {})
     project["docs_dir"] = DERIVED_DOCS_DIR
-    if reference_nav is not None:
-        project.setdefault("nav", []).append(reference_nav)
+    if generated_nav is not None:
+        project.setdefault("nav", []).extend(generated_nav)
     return _emit_toml(derived)
 
 
@@ -401,6 +445,30 @@ def stage_reference_root(
         )
         pages += 1
     return pages, rewritten
+
+
+def stage_single_file_root(
+    source: Path, repo_path: str, staging_dir: Path, repo_url: str
+) -> tuple[int, int]:
+    """Stage one single-file in-site root into ``staging_dir``.
+
+    A repository-root Markdown file such as CONTRIBUTING.md (design D1)
+    stages at ``<staging_dir>/<staged page path>`` — mirroring its
+    repository path under ``reference/`` — with its links rewritten by
+    the two-tier rule from that repository path, exactly as a directory
+    root stages its pages. A missing source stages nothing: the real
+    repository has the file, so a missing one simply skips, mirroring
+    the missing-root behavior. The staging directory is never wiped
+    here — :func:`stage_docs` owns the once-per-run wipe, and the
+    source file is only ever read. Returns the number of pages staged
+    and links rewritten.
+    """
+    if not source.is_file():
+        return 0, 0
+    rewritten = _stage_markdown_page(
+        source, repo_path, staging_dir / _staged_page_path(repo_path), repo_url
+    )
+    return 1, rewritten
 
 
 def stage_reference_content(
@@ -577,6 +645,30 @@ def _change_archive_entries(pages: list[Path], staging_dir: Path) -> list[dict]:
     return entries
 
 
+def derive_generated_nav(staging_dir: Path) -> list[dict] | None:
+    """Derive the generated nav sections: Contributing, then Reference.
+
+    Walks the staged tree and returns the generated sections in order
+    (design D4): the Contributing section first — one section per
+    staged single-file root, its title carried by the derivation table
+    and its one entry titled by the existing H1 rule — then the
+    Reference section :func:`derive_reference_nav` builds, unchanged.
+    A section with no staged pages is omitted, and when neither has
+    any the derivation returns None so the caller appends nothing.
+    """
+    sections: list[dict] = []
+    for repo_path in _IN_SITE_FILES:
+        page = staging_dir / _staged_page_path(repo_path)
+        if not page.is_file():
+            continue
+        entry = _reference_page_entry(page, staging_dir)
+        sections.append({_FILE_NAV_SECTION_TITLES[repo_path]: [entry]})
+    reference_nav = derive_reference_nav(staging_dir)
+    if reference_nav is not None:
+        sections.append(reference_nav)
+    return sections or None
+
+
 def _resolve_zensical(repo_root: Path) -> str:
     """Locate the zensical executable (PATH first, then the project venv)."""
     executable = shutil.which("zensical")
@@ -624,9 +716,18 @@ def main(argv: list[str] | None = None) -> int:
             REPO_ROOT / STAGING_DIR_NAME,
             repo_url,
         )
-        reference_nav = derive_reference_nav(REPO_ROOT / STAGING_DIR_NAME)
+        for file_repo_path in _IN_SITE_FILES:
+            file_pages, file_rewritten = stage_single_file_root(
+                REPO_ROOT / file_repo_path,
+                file_repo_path,
+                REPO_ROOT / STAGING_DIR_NAME,
+                repo_url,
+            )
+            reference_pages += file_pages
+            reference_rewritten += file_rewritten
+        generated_nav = derive_generated_nav(REPO_ROOT / STAGING_DIR_NAME)
         (REPO_ROOT / DERIVED_CONFIG_NAME).write_text(
-            derive_config_text(config, reference_nav), encoding="utf-8"
+            derive_config_text(config, generated_nav), encoding="utf-8"
         )
         zensical = _resolve_zensical(REPO_ROOT)
     except DocsSiteError as error:

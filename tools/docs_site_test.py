@@ -257,6 +257,44 @@ class RewritePageLinksTest(unittest.TestCase):
             rewritten, "See the [domain glossary](../glossary/domain.md)."
         )
 
+    def test_resolves_escaping_contributing_links_to_the_staged_page(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "See [CONTRIBUTING.md](../CONTRIBUTING.md) for the policy.",
+            REPO_URL,
+            "docs/index.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "See [CONTRIBUTING.md](reference/CONTRIBUTING.md) for the policy.",
+        )
+        self.assertEqual(count, 1)
+
+    def test_preserves_fragments_on_contributing_link_flips(self):
+        rewritten, _ = docs_site.rewrite_page_links(
+            "Start with [the pull-request rules](../CONTRIBUTING.md#pull-requests).",
+            REPO_URL,
+            "docs/index.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "Start with [the pull-request rules]"
+            "(reference/CONTRIBUTING.md#pull-requests).",
+        )
+
+    def test_keeps_look_alike_paths_on_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "The [backup](../CONTRIBUTING.md.bak) is not a staged page.",
+            REPO_URL,
+            "docs/index.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "The [backup]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/CONTRIBUTING.md.bak)"
+            " is not a staged page.",
+        )
+        self.assertEqual(count, 1)
+
     def test_passes_geometry_preserving_links_through_unrewritten(self):
         text = (
             "ADR-0005 [distributes the gate]"
@@ -264,6 +302,18 @@ class RewritePageLinksTest(unittest.TestCase):
         )
         rewritten, count = docs_site.rewrite_page_links(
             text, REPO_URL, "glossary/technical.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_passes_in_tree_docs_links_through_unrewritten(self):
+        text = (
+            "**Adopting an experiment** — [setup.md](setup.md) walks a fresh "
+            "repository to a connected one; [harnesses/opencode.md]"
+            "(harnesses/opencode.md) covers the agent harness.\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "docs/index.md"
         )
         self.assertEqual(rewritten, text)
         self.assertEqual(count, 0)
@@ -276,6 +326,195 @@ class RewritePageLinksTest(unittest.TestCase):
         )
         rewritten, count = docs_site.rewrite_page_links(
             text, REPO_URL, "glossary/technical.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+
+class RewriteRootFilePageLinksTest(unittest.TestCase):
+    """Root-relative links from a staged repository-root file's page.
+
+    A repository-root file such as CONTRIBUTING.md stages at
+    ``reference/CONTRIBUTING.md``, so its links to repository paths carry
+    no ``../`` prefix and must still resolve by the two-tier rule: in-site
+    and ``docs/`` targets map to staged pages — passing through
+    byte-identical when the staged geometry already resolves them — while
+    everything else, including trailing-slash directory targets, lands on
+    the GitHub tier. Non-relative targets (scheme-absolute URLs,
+    ``mailto:``, pure ``#fragment`` links, root-absolute site paths) and
+    fenced example links stay untouched.
+    """
+
+    def test_passes_root_relative_glossary_links_through_unrewritten(self):
+        text = (
+            "This policy is deliberately [org-agnostic](glossary/domain.md): "
+            "it names no organization-specific process.\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_passes_root_relative_adr_file_links_through_unrewritten(self):
+        text = (
+            "Spec-validation CI gates on `valid: true` ([ADR-0003]"
+            "(adr/0003-fenced-gherkin-single-source-validation-gate.md)).\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_rewrites_root_relative_docs_links_to_the_staged_docs_page(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "The documented pattern lives in [docs/usage.md](docs/usage.md).",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "The documented pattern lives in [docs/usage.md](../usage.md).",
+        )
+        self.assertEqual(count, 1)
+
+    def test_preserves_fragments_on_root_relative_docs_rewrites(self):
+        rewritten, _ = docs_site.rewrite_page_links(
+            "Keep the [change lifecycle](docs/usage.md#the-change-lifecycle) in order.",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "Keep the [change lifecycle](../usage.md#the-change-lifecycle) in order.",
+        )
+
+    def test_rewrites_root_relative_dot_github_links_to_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "New issues open through the [change form]"
+            "(.github/ISSUE_TEMPLATE/change.yml).",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "New issues open through the [change form]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/"
+            ".github/ISSUE_TEMPLATE/change.yml).",
+        )
+        self.assertEqual(count, 1)
+
+    def test_rewrites_root_relative_dot_agents_links_to_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "The [glossary skill](.agents/skills/glossary/SKILL.md) enforces "
+            "this in review.",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "The [glossary skill]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/"
+            ".agents/skills/glossary/SKILL.md) enforces this in review.",
+        )
+        self.assertEqual(count, 1)
+
+    def test_rewrites_trailing_slash_directory_targets_to_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "Decision records live as ADRs in [adr/](adr/).",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "Decision records live as ADRs in [adr/]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/adr/).",
+        )
+        self.assertEqual(count, 1)
+
+    def test_resolves_escaping_readme_links_from_the_repo_root(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "The [repository root](../README.md) stays the adopter entry point.",
+            REPO_URL,
+            "CONTRIBUTING.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "The [repository root]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/README.md)"
+            " stays the adopter entry point.",
+        )
+        self.assertEqual(count, 1)
+
+    def test_rewrites_only_the_links_that_need_it_on_a_contributing_page(self):
+        text = (
+            "This policy is [org-agnostic](glossary/domain.md): issues open "
+            "through the [change form](.github/ISSUE_TEMPLATE/change.yml), "
+            "the [change lifecycle](docs/usage.md#the-change-lifecycle) "
+            "governs the work, and decision records live in [adr/](adr/).\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(
+            rewritten,
+            "This policy is [org-agnostic](glossary/domain.md): issues open "
+            "through the [change form](https://github.com/DUNE/hep-metadex/"
+            "blob/main/.github/ISSUE_TEMPLATE/change.yml), the "
+            "[change lifecycle](../usage.md#the-change-lifecycle) governs "
+            "the work, and decision records live in [adr/]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/adr/).\n",
+        )
+        self.assertEqual(count, 3)
+
+    def test_leaves_fenced_example_links_untouched(self):
+        text = (
+            "```text\n"
+            "See [usage](docs/usage.md), the [change form]"
+            "(.github/ISSUE_TEMPLATE/change.yml), and [adr/](adr/).\n"
+            "```\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_leaves_scheme_absolute_urls_untouched(self):
+        text = "The [repository](https://github.com/DUNE/hep-metadex) hosts everything."
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_leaves_mailto_links_untouched(self):
+        text = "Write the [maintainers](mailto:metadex-maintainers@example.org) first."
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_leaves_pure_fragment_links_untouched(self):
+        text = (
+            "Jump back to [top](#section) or the "
+            "[glossary discipline](#glossary-discipline) for terminology.\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
+        )
+        self.assertEqual(rewritten, text)
+        self.assertEqual(count, 0)
+
+    def test_leaves_root_absolute_paths_untouched(self):
+        text = (
+            "The [site glossary](/reference/glossary/domain.md) is reachable "
+            "from the site root.\n"
+        )
+        rewritten, count = docs_site.rewrite_page_links(
+            text, REPO_URL, "CONTRIBUTING.md"
         )
         self.assertEqual(rewritten, text)
         self.assertEqual(count, 0)
@@ -495,9 +734,40 @@ class DeriveConfigTest(unittest.TestCase):
                 }
             ]
         }
-        derived = tomllib.loads(docs_site.derive_config_text(config, reference_nav))
+        derived = tomllib.loads(docs_site.derive_config_text(config, [reference_nav]))
         self.assertEqual(
             derived["project"]["nav"], committed["project"]["nav"] + [reference_nav]
+        )
+        self.assertEqual(config, committed)
+
+    def test_appends_every_generated_section_in_order_after_the_committed_nav(self):
+        config = {
+            "project": {
+                "site_name": "hep-metadex",
+                "repo_url": REPO_URL,
+                "docs_dir": "docs",
+                "nav": [
+                    {"Home": "index.md"},
+                    {"Maintainers": [{"Maintainer Guide": "maintainer.md"}]},
+                ],
+            }
+        }
+        committed = copy.deepcopy(config)
+        generated_nav = [
+            {"Contributing": [{"Contributing": "reference/CONTRIBUTING.md"}]},
+            {
+                "Reference": [
+                    {
+                        "Glossary": [
+                            {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                        ]
+                    }
+                ]
+            },
+        ]
+        derived = tomllib.loads(docs_site.derive_config_text(config, generated_nav))
+        self.assertEqual(
+            derived["project"]["nav"], committed["project"]["nav"] + generated_nav
         )
         self.assertEqual(config, committed)
 
@@ -599,7 +869,7 @@ class DeriveConfigTest(unittest.TestCase):
                 },
             ]
         }
-        derived = tomllib.loads(docs_site.derive_config_text(config, reference_nav))
+        derived = tomllib.loads(docs_site.derive_config_text(config, [reference_nav]))
         expected = committed
         expected["project"]["docs_dir"] = ".site-src"
         expected["project"]["nav"] = expected["project"]["nav"] + [reference_nav]
@@ -941,6 +1211,67 @@ class StageReferenceRootTest(unittest.TestCase):
                 adr, "adr", root / ".site-src", REPO_URL
             )
             self.assertEqual((pages, rewritten), (2, 1))
+
+
+class StageSingleFileRootTest(unittest.TestCase):
+    """Single-file staging into the mirrored reference/ tree (design D1).
+
+    stage_single_file_root stages one repository-root Markdown file —
+    CONTRIBUTING.md — at ``reference/<repo_path>``, rewriting its links
+    by the two-tier rule from that repository path, exactly as a
+    directory root stages its pages. A missing source stages nothing,
+    mirroring the missing-root behavior, and the source file is never
+    modified.
+    """
+
+    def test_stages_the_file_with_its_links_rewritten_from_the_repo_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = (
+                "# Contributing\n"
+                "\n"
+                "See the [change lifecycle](docs/usage.md) and open issues "
+                "through the [change form](.github/ISSUE_TEMPLATE/change.yml).\n"
+            )
+            _write_files(root, {"CONTRIBUTING.md": text})
+            staging = root / ".site-src"
+            pages, rewritten = docs_site.stage_single_file_root(
+                root / "CONTRIBUTING.md", "CONTRIBUTING.md", staging, REPO_URL
+            )
+            staged = (
+                staging / "reference" / "CONTRIBUTING.md"
+            ).read_text(encoding="utf-8")
+            self.assertEqual(
+                staged,
+                "# Contributing\n"
+                "\n"
+                "See the [change lifecycle](../usage.md) and open issues "
+                "through the [change form]"
+                "(https://github.com/DUNE/hep-metadex/blob/main/"
+                ".github/ISSUE_TEMPLATE/change.yml).\n",
+            )
+            self.assertEqual((pages, rewritten), (1, 2))
+
+    def test_never_modifies_the_source_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = "See the [change lifecycle](docs/usage.md).\n"
+            source = root / "CONTRIBUTING.md"
+            _write_files(root, {source.name: text})
+            docs_site.stage_single_file_root(
+                source, "CONTRIBUTING.md", root / ".site-src", REPO_URL
+            )
+            self.assertEqual(source.read_text(encoding="utf-8"), text)
+
+    def test_skips_a_missing_source_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staging = root / ".site-src"
+            pages, rewritten = docs_site.stage_single_file_root(
+                root / "CONTRIBUTING.md", "CONTRIBUTING.md", staging, REPO_URL
+            )
+            self.assertEqual((pages, rewritten), (0, 0))
+            self.assertFalse((staging / "reference" / "CONTRIBUTING.md").exists())
 
 
 class StageReferenceContentTest(unittest.TestCase):
@@ -1564,6 +1895,122 @@ class DeriveReferenceNavTest(unittest.TestCase):
             for relative, text in files.items():
                 staged = staging / "reference" / relative
                 self.assertEqual(staged.read_text(encoding="utf-8"), text)
+
+
+class DeriveGeneratedNavTest(unittest.TestCase):
+    """The ordered generated sections: Contributing, then Reference (design D4).
+
+    derive_generated_nav reads the staged tree and returns the generated
+    nav sections as an ordered list: the Contributing section first —
+    one entry per staged single-file root, the section title carried by
+    the derivation and the entry titled by the existing H1 rule — then
+    the Reference section :func:`derive_reference_nav` builds. A section
+    with no staged pages is omitted, and when neither has any the
+    derivation returns None so the caller appends nothing.
+    """
+
+    def _stage(self, root: Path, files: dict[str, str]) -> Path:
+        """Write a fake file root plus reference roots under root, stage both."""
+        _write_files(root, files)
+        staging = root / ".site-src"
+        docs_site.stage_reference_content(_reference_roots(root), staging, REPO_URL)
+        docs_site.stage_single_file_root(
+            root / "CONTRIBUTING.md", "CONTRIBUTING.md", staging, REPO_URL
+        )
+        return staging
+
+    def test_lists_contributing_before_reference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "CONTRIBUTING.md": "# Contributing\n",
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                },
+            )
+            nav = docs_site.derive_generated_nav(staging)
+        self.assertEqual(
+            nav,
+            [
+                {"Contributing": [{"Contributing": "reference/CONTRIBUTING.md"}]},
+                {
+                    "Reference": [
+                        {
+                            "Glossary": [
+                                {
+                                    "Glossary: Domain Terms": (
+                                        "reference/glossary/domain.md"
+                                    )
+                                }
+                            ]
+                        }
+                    ]
+                },
+            ],
+        )
+
+    def test_titles_the_file_root_entry_by_its_h1_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "CONTRIBUTING.md": "# Contribution Guide\n",
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                },
+            )
+            nav = docs_site.derive_generated_nav(staging)
+        self.assertEqual(
+            nav[0],
+            {"Contributing": [{"Contribution Guide": "reference/CONTRIBUTING.md"}]},
+        )
+
+    def test_omits_reference_when_only_the_file_root_is_staged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(Path(tmp), {"CONTRIBUTING.md": "# Contributing\n"})
+            nav = docs_site.derive_generated_nav(staging)
+        self.assertEqual(
+            nav, [{"Contributing": [{"Contributing": "reference/CONTRIBUTING.md"}]}]
+        )
+
+    def test_omits_contributing_when_the_file_root_page_is_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp), {"glossary/domain.md": "# Glossary: Domain Terms\n"}
+            )
+            nav = docs_site.derive_generated_nav(staging)
+        self.assertEqual(
+            nav,
+            [
+                {
+                    "Reference": [
+                        {
+                            "Glossary": [
+                                {
+                                    "Glossary: Domain Terms": (
+                                        "reference/glossary/domain.md"
+                                    )
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ],
+        )
+
+    def test_returns_none_when_nothing_is_staged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp) / ".site-src"
+            staging.mkdir()
+            self.assertIsNone(docs_site.derive_generated_nav(staging))
+            (staging / "reference").mkdir()
+            self.assertIsNone(docs_site.derive_generated_nav(staging))
+
+    def test_fails_loudly_when_the_file_root_page_has_no_h1(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(Path(tmp), {"CONTRIBUTING.md": "## Pull Requests\n"})
+            with self.assertRaises(docs_site.DocsSiteError) as raised:
+                docs_site.derive_generated_nav(staging)
+        self.assertIn("reference/CONTRIBUTING.md", str(raised.exception))
 
 
 if __name__ == "__main__":

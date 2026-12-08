@@ -4,12 +4,14 @@
 # nav covers the docs pages only. Strict publishing builds run through
 # tools/docs_site.py, which stages a rewritten copy of docs/ plus the four
 # reference roots (glossary/, adr/, openspec/specs/, openspec/changes/
-# archive/) mirrored under .site-src/reference/, rewrites out-of-tree links
-# two-tier — in-site roots resolve to the staged pages, remaining roots to
-# GitHub URLs (ADR-0014) — and derives its own config (docs_dir ->
-# .site-src, plus the generated Reference navigation) so the enlarged site
-# passes the strict gate. A hosting move edits repo_url, site_url, and the
-# theme's avatar URL here, never the docs or reference sources.
+# archive/) and the single-file root CONTRIBUTING.md at the repository
+# root, all mirrored under .site-src/reference/, rewrites out-of-tree
+# links two-tier — in-site roots resolve to the staged pages, remaining
+# roots to GitHub URLs (ADR-0014, ADR-0018) — and derives its own config
+# (docs_dir -> .site-src, plus the generated Contributing and Reference
+# navigation sections, in that order) so the enlarged site passes the
+# strict gate. A hosting move edits repo_url, site_url, and the theme's
+# avatar URL here, never the docs or staged sources.
 
 [project]
 site_name = "HEP Metadex"
