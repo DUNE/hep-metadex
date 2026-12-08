@@ -31,8 +31,8 @@
 ## 3. Generated Contributing navigation — red first (code zone)
 
 - [x] 3.1 Via the senior-dev subagent: add failing cases for the ordered generated nav — the derivation returns the Contributing section before the Reference section, both appended after the committed docs sections; the Contributing entry is titled from the staged page's H1 and lives in the derived `.site-src.toml` only; the committed `zensical.toml` is never modified; and when no pages stage, nothing is appended (design D4/D5; spec: `docs-site`, "Site landing page and full navigation") — red for the right reason: the derivation returns a single Reference section and `derive_config_text` appends only one
-- [ ] 3.2 Implement the ordered-sections derivation and extend `derive_config_text` to append the list, and confirm green (design D4/D7)
-- [ ] 3.3 Commit as `feat(docs): derive the Contributing section before Reference in the generated nav (#83)` — code zone
+- [x] 3.2 Implement the ordered-sections derivation and extend `derive_config_text` to append the list, and confirm green (design D4/D7)
+- [x] 3.3 Commit as `feat(docs): derive the Contributing section before Reference in the generated nav (#83)` — code zone
 
 ## 4. Configuration comment and glossary row (code zone)
 
