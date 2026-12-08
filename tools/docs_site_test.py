@@ -734,9 +734,40 @@ class DeriveConfigTest(unittest.TestCase):
                 }
             ]
         }
-        derived = tomllib.loads(docs_site.derive_config_text(config, reference_nav))
+        derived = tomllib.loads(docs_site.derive_config_text(config, [reference_nav]))
         self.assertEqual(
             derived["project"]["nav"], committed["project"]["nav"] + [reference_nav]
+        )
+        self.assertEqual(config, committed)
+
+    def test_appends_every_generated_section_in_order_after_the_committed_nav(self):
+        config = {
+            "project": {
+                "site_name": "hep-metadex",
+                "repo_url": REPO_URL,
+                "docs_dir": "docs",
+                "nav": [
+                    {"Home": "index.md"},
+                    {"Maintainers": [{"Maintainer Guide": "maintainer.md"}]},
+                ],
+            }
+        }
+        committed = copy.deepcopy(config)
+        generated_nav = [
+            {"Contributing": [{"Contributing": "reference/CONTRIBUTING.md"}]},
+            {
+                "Reference": [
+                    {
+                        "Glossary": [
+                            {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                        ]
+                    }
+                ]
+            },
+        ]
+        derived = tomllib.loads(docs_site.derive_config_text(config, generated_nav))
+        self.assertEqual(
+            derived["project"]["nav"], committed["project"]["nav"] + generated_nav
         )
         self.assertEqual(config, committed)
 
@@ -838,7 +869,7 @@ class DeriveConfigTest(unittest.TestCase):
                 },
             ]
         }
-        derived = tomllib.loads(docs_site.derive_config_text(config, reference_nav))
+        derived = tomllib.loads(docs_site.derive_config_text(config, [reference_nav]))
         expected = committed
         expected["project"]["docs_dir"] = ".site-src"
         expected["project"]["nav"] = expected["project"]["nav"] + [reference_nav]
@@ -1864,6 +1895,122 @@ class DeriveReferenceNavTest(unittest.TestCase):
             for relative, text in files.items():
                 staged = staging / "reference" / relative
                 self.assertEqual(staged.read_text(encoding="utf-8"), text)
+
+
+class DeriveGeneratedNavTest(unittest.TestCase):
+    """The ordered generated sections: Contributing, then Reference (design D4).
+
+    derive_generated_nav reads the staged tree and returns the generated
+    nav sections as an ordered list: the Contributing section first —
+    one entry per staged single-file root, the section title carried by
+    the derivation and the entry titled by the existing H1 rule — then
+    the Reference section :func:`derive_reference_nav` builds. A section
+    with no staged pages is omitted, and when neither has any the
+    derivation returns None so the caller appends nothing.
+    """
+
+    def _stage(self, root: Path, files: dict[str, str]) -> Path:
+        """Write a fake file root plus reference roots under root, stage both."""
+        _write_files(root, files)
+        staging = root / ".site-src"
+        docs_site.stage_reference_content(_reference_roots(root), staging, REPO_URL)
+        docs_site.stage_single_file_root(
+            root / "CONTRIBUTING.md", "CONTRIBUTING.md", staging, REPO_URL
+        )
+        return staging
+
+    def test_lists_contributing_before_reference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "CONTRIBUTING.md": "# Contributing\n",
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                },
+            )
+            nav = docs_site.derive_generated_nav(staging)
+        self.assertEqual(
+            nav,
+            [
+                {"Contributing": [{"Contributing": "reference/CONTRIBUTING.md"}]},
+                {
+                    "Reference": [
+                        {
+                            "Glossary": [
+                                {
+                                    "Glossary: Domain Terms": (
+                                        "reference/glossary/domain.md"
+                                    )
+                                }
+                            ]
+                        }
+                    ]
+                },
+            ],
+        )
+
+    def test_titles_the_file_root_entry_by_its_h1_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "CONTRIBUTING.md": "# Contribution Guide\n",
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                },
+            )
+            nav = docs_site.derive_generated_nav(staging)
+        self.assertEqual(
+            nav[0],
+            {"Contributing": [{"Contribution Guide": "reference/CONTRIBUTING.md"}]},
+        )
+
+    def test_omits_reference_when_only_the_file_root_is_staged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(Path(tmp), {"CONTRIBUTING.md": "# Contributing\n"})
+            nav = docs_site.derive_generated_nav(staging)
+        self.assertEqual(
+            nav, [{"Contributing": [{"Contributing": "reference/CONTRIBUTING.md"}]}]
+        )
+
+    def test_omits_contributing_when_the_file_root_page_is_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp), {"glossary/domain.md": "# Glossary: Domain Terms\n"}
+            )
+            nav = docs_site.derive_generated_nav(staging)
+        self.assertEqual(
+            nav,
+            [
+                {
+                    "Reference": [
+                        {
+                            "Glossary": [
+                                {
+                                    "Glossary: Domain Terms": (
+                                        "reference/glossary/domain.md"
+                                    )
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ],
+        )
+
+    def test_returns_none_when_nothing_is_staged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp) / ".site-src"
+            staging.mkdir()
+            self.assertIsNone(docs_site.derive_generated_nav(staging))
+            (staging / "reference").mkdir()
+            self.assertIsNone(docs_site.derive_generated_nav(staging))
+
+    def test_fails_loudly_when_the_file_root_page_has_no_h1(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(Path(tmp), {"CONTRIBUTING.md": "## Pull Requests\n"})
+            with self.assertRaises(docs_site.DocsSiteError) as raised:
+                docs_site.derive_generated_nav(staging)
+        self.assertIn("reference/CONTRIBUTING.md", str(raised.exception))
 
 
 if __name__ == "__main__":

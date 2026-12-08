@@ -25,12 +25,12 @@
 ## 2. Single-file staged root — red first (code zone)
 
 - [x] 2.1 Via the senior-dev subagent: add failing cases for the single-file root — the staged-roots table gains a file entry with exact-match semantics (`CONTRIBUTING.md` tiers in-site; look-alike paths such as `CONTRIBUTING.md.bak` do not); staging the file lands at `reference/CONTRIBUTING.md` through the shared page-staging helper with the repository source never modified; a missing source file stages nothing; and the landing-page flip — a docs page's `../CONTRIBUTING.md` link resolves to the staged page, not GitHub (design D1/D5; spec: `docs-site`, "Contribution-policy staging", "Out-of-tree link resolution") — red for the right reason: the table has no file entry and the staging driver has no single-file path
-- [ ] 2.2 Implement the single-file staging path and the exact-match tier check in `tools/docs_site.py`, wire it in `main()` beside the four directory roots, and confirm green (design D1/D7)
-- [ ] 2.3 Commit as `feat(docs): stage CONTRIBUTING.md as a single-file in-site root (#83)` — code zone
+- [x] 2.2 Implement the single-file staging path and the exact-match tier check in `tools/docs_site.py`, wire it in `main()` beside the four directory roots, and confirm green (design D1/D7)
+- [x] 2.3 Commit as `feat(docs): stage CONTRIBUTING.md as a single-file in-site root (#83)` — code zone
 
 ## 3. Generated Contributing navigation — red first (code zone)
 
-- [ ] 3.1 Via the senior-dev subagent: add failing cases for the ordered generated nav — the derivation returns the Contributing section before the Reference section, both appended after the committed docs sections; the Contributing entry is titled from the staged page's H1 and lives in the derived `.site-src.toml` only; the committed `zensical.toml` is never modified; and when no pages stage, nothing is appended (design D4/D5; spec: `docs-site`, "Site landing page and full navigation") — red for the right reason: the derivation returns a single Reference section and `derive_config_text` appends only one
+- [x] 3.1 Via the senior-dev subagent: add failing cases for the ordered generated nav — the derivation returns the Contributing section before the Reference section, both appended after the committed docs sections; the Contributing entry is titled from the staged page's H1 and lives in the derived `.site-src.toml` only; the committed `zensical.toml` is never modified; and when no pages stage, nothing is appended (design D4/D5; spec: `docs-site`, "Site landing page and full navigation") — red for the right reason: the derivation returns a single Reference section and `derive_config_text` appends only one
 - [ ] 3.2 Implement the ordered-sections derivation and extend `derive_config_text` to append the list, and confirm green (design D4/D7)
 - [ ] 3.3 Commit as `feat(docs): derive the Contributing section before Reference in the generated nav (#83)` — code zone
 

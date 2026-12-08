@@ -14,10 +14,12 @@ staged ``reference/`` pages, ``docs/`` targets resolve to the staged
 docs pages, and every other target — including trailing-slash
 directory targets — becomes an absolute GitHub blob URL derived from
 the ``repo_url`` setting of the committed ``zensical.toml`` — then
-derives a Reference navigation section over the staged reference pages
-and drives Zensical against a derived config whose nav carries the
-committed docs sections plus that appended Reference section, so the
-strict build sees only pages, links, and navigation it can resolve.
+derives the generated nav sections in order — Contributing over the
+staged single-file root, then Reference over the staged reference
+pages — and drives Zensical against a derived config whose nav carries
+the committed docs sections plus those appended generated sections, so
+the strict build sees only pages, links, and navigation it can
+resolve.
 
 Usage (from the repository root):
 
@@ -93,6 +95,12 @@ _REFERENCE_NAV_SECTIONS = (
     ("openspec/specs", "Specifications"),
     (_ARCHIVE_REPO_DIR, "Change Archive"),
 )
+# The nav section title each staged single-file root derives in the
+# generated nav (design D4) — the same configuration-carries-titles
+# pattern as _REFERENCE_NAV_SECTIONS, keyed by the file root's
+# repository path. Each section lists one entry: the root's staged
+# page, titled by the existing H1 rule.
+_FILE_NAV_SECTION_TITLES = {"CONTRIBUTING.md": "Contributing"}
 # The canonical archive artifacts (design D2) in their fixed nav order,
 # with the label each takes when the page's first heading is not an H1.
 _ARCHIVE_ARTIFACT_LABELS = {
@@ -258,21 +266,24 @@ def load_config(config_path: Path) -> dict:
     return config
 
 
-def derive_config_text(config: dict, reference_nav: dict | None = None) -> str:
+def derive_config_text(
+    config: dict, generated_nav: list[dict] | None = None
+) -> str:
     """Return a derived config whose ``docs_dir`` points at the staging tree.
 
     Every other setting passes through unchanged. The derived file lives at
     the repository root because ``docs_dir`` resolves relative to the config
-    file and Zensical rejects ``docs_dir = "."``. ``reference_nav`` — the
-    section :func:`derive_reference_nav` returns — is appended after the
-    committed nav's sections when the staged tree holds reference pages;
-    None (or omitted) leaves the nav exactly as committed.
+    file and Zensical rejects ``docs_dir = "."``. ``generated_nav`` — the
+    ordered sections :func:`derive_generated_nav` returns — is appended
+    section by section after the committed nav's sections when the staged
+    tree holds generated pages; None (or omitted) leaves the nav exactly
+    as committed.
     """
     derived = copy.deepcopy(config)
     project = derived.setdefault("project", {})
     project["docs_dir"] = DERIVED_DOCS_DIR
-    if reference_nav is not None:
-        project.setdefault("nav", []).append(reference_nav)
+    if generated_nav is not None:
+        project.setdefault("nav", []).extend(generated_nav)
     return _emit_toml(derived)
 
 
@@ -634,6 +645,30 @@ def _change_archive_entries(pages: list[Path], staging_dir: Path) -> list[dict]:
     return entries
 
 
+def derive_generated_nav(staging_dir: Path) -> list[dict] | None:
+    """Derive the generated nav sections: Contributing, then Reference.
+
+    Walks the staged tree and returns the generated sections in order
+    (design D4): the Contributing section first — one section per
+    staged single-file root, its title carried by the derivation table
+    and its one entry titled by the existing H1 rule — then the
+    Reference section :func:`derive_reference_nav` builds, unchanged.
+    A section with no staged pages is omitted, and when neither has
+    any the derivation returns None so the caller appends nothing.
+    """
+    sections: list[dict] = []
+    for repo_path in _IN_SITE_FILES:
+        page = staging_dir / _staged_page_path(repo_path)
+        if not page.is_file():
+            continue
+        entry = _reference_page_entry(page, staging_dir)
+        sections.append({_FILE_NAV_SECTION_TITLES[repo_path]: [entry]})
+    reference_nav = derive_reference_nav(staging_dir)
+    if reference_nav is not None:
+        sections.append(reference_nav)
+    return sections or None
+
+
 def _resolve_zensical(repo_root: Path) -> str:
     """Locate the zensical executable (PATH first, then the project venv)."""
     executable = shutil.which("zensical")
@@ -690,9 +725,9 @@ def main(argv: list[str] | None = None) -> int:
             )
             reference_pages += file_pages
             reference_rewritten += file_rewritten
-        reference_nav = derive_reference_nav(REPO_ROOT / STAGING_DIR_NAME)
+        generated_nav = derive_generated_nav(REPO_ROOT / STAGING_DIR_NAME)
         (REPO_ROOT / DERIVED_CONFIG_NAME).write_text(
-            derive_config_text(config, reference_nav), encoding="utf-8"
+            derive_config_text(config, generated_nav), encoding="utf-8"
         )
         zensical = _resolve_zensical(REPO_ROOT)
     except DocsSiteError as error:
