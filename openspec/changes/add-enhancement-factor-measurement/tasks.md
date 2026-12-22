@@ -11,8 +11,8 @@
 
 ## 1. Compute tool — pure functions, test-first (tools/enhancement_factors.py)
 
-- [ ] 1.1 Scaffold `tools/enhancement_factors.py` (three modes: `start`, `compute`, `sweep`; pure compute core over a thin GraphQL I/O layer, design D3) and `tools/enhancement_factors_test.py`; write failing unit tests for the estimate parse (design D2, D5): the pinned `**Estimate:** N days unassisted` label, first match in the body, decimal in 0.25 steps, 0.25–100 sanity bounds, and an absent label yielding the skip sentinel
-- [ ] 1.2 Red → green: working-day math (design D2) — UTC date reduction, half-open Monday–Friday counting (`[start, end)`), the 0.25 floor, the 16 cap, and factor banding with capped values landing in `8x+`; cover same-day, Friday→Monday, weekend-spanning, and multi-week spans
+- [x] 1.1 Scaffold `tools/enhancement_factors.py` (three modes: `start`, `compute`, `sweep`; pure compute core over a thin GraphQL I/O layer, design D3) and `tools/enhancement_factors_test.py`; write failing unit tests for the estimate parse (design D2, D5): the pinned `**Estimate:** N days unassisted` label, first match in the body, decimal in 0.25 steps, 0.25–100 sanity bounds, and an absent label yielding the skip sentinel
+- [x] 1.2 Red → green: working-day math (design D2) — UTC date reduction, half-open Monday–Friday counting (`[start, end)`), the 0.25 floor, the 16 cap, and factor banding with capped values landing in `8x+`; cover same-day, Friday→Monday, weekend-spanning, and multi-week spans
 - [ ] 1.3 Red → green: metric derivations (design D1) — impl factor, delivery factor, and review latency from boundaries; the earliest-merged `<issue>-apply-*` tiebreak with the closed-unmerged fallthrough; each metric resolving independently; the `not planned` exclusion
 - [ ] 1.4 Red → green: branch classification (design D4) — the issue-branch regex `^[0-9]+-(?!apply-)[a-z0-9][a-z0-9-]*$` accepting planning branches and rejecting apply branches and non-branch refs, plus head-commit timestamp → UTC date extraction
 
@@ -33,11 +33,11 @@
 
 ## 4. Documentation and glossary
 
-- [ ] 4.1 Write `docs/measurement.md` ("Enhancement Measurement") per the spec's measurement-document requirement: purpose; lifecycle placement; the unassisted-baseline estimation rubric with its five phases, quarter-day steps, session-counting and reference-class crutches, and 0.25-day floor; each metric's derivation — formulas, the working-day convention, floor, cap, exclusions; interpretation guidance — per-iteration medians read over Closed-field buckets, bands over raw numbers; every measurement term defined; where to view the data; and the operational checklists — the filer's estimate format, the maintainer's six-field provisioning with Public visibility (no Target date), Insights configuration, the shared credential, and the compute workflows — with the missing-step behavior: advisory failure, no values written
-- [ ] 4.2 Add the nav entry to `zensical.toml`'s Maintainers section: "Enhancement Measurement" = `measurement.md` (design D9)
-- [ ] 4.3 Add the five glossary entries to `glossary/domain.md` — unassisted baseline estimate, impl factor, delivery factor, review latency, factor band — with definition, use-when, and avoid guidance
-- [ ] 4.4 `docs/maintainer.md`: add the divergence-manifest row for the two workflows plus the tool (the agent-pin-gate row shape, citing ADR-0005/ADR-0008, ADR-0019, and #91), and name the measurement workflows as the credential's second consumer in the Project-Writing Credential section
-- [ ] 4.5 Verify the docs: `uv run tools/docs_site.py build` passes the strict gate; the measurement page renders in the Maintainers section; the new glossary entries stage as reference content
+- [x] 4.1 Write `docs/measurement.md` ("Enhancement Measurement") per the spec's measurement-document requirement: purpose; lifecycle placement; the unassisted-baseline estimation rubric with its five phases, quarter-day steps, session-counting and reference-class crutches, and 0.25-day floor; each metric's derivation — formulas, the working-day convention, floor, cap, exclusions; interpretation guidance — per-iteration medians read over Closed-field buckets, bands over raw numbers; every measurement term defined; where to view the data; and the operational checklists — the filer's estimate format, the maintainer's six-field provisioning with Public visibility (no Target date), Insights configuration, the shared credential, and the compute workflows — with the missing-step behavior: advisory failure, no values written
+- [x] 4.2 Add the nav entry to `zensical.toml`'s Maintainers section: "Enhancement Measurement" = `measurement.md` (design D9)
+- [x] 4.3 Add the five glossary entries to `glossary/domain.md` — unassisted baseline estimate, impl factor, delivery factor, review latency, factor band — with definition, use-when, and avoid guidance
+- [x] 4.4 `docs/maintainer.md`: add the divergence-manifest row for the two workflows plus the tool (the agent-pin-gate row shape, citing ADR-0005/ADR-0008, ADR-0019, and #91), and name the measurement workflows as the credential's second consumer in the Project-Writing Credential section
+- [x] 4.5 Verify the docs: `uv run tools/docs_site.py build` passes the strict gate; the measurement page renders in the Maintainers section; the new glossary entries stage as reference content
 
 ## 5. Board configuration (maintainer-side, manual — per the 4.1 checklist)
 
