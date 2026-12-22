@@ -24,7 +24,7 @@
 
 ## 3. Credential (maintainer-side)
 
-- [ ] 3.1 Maintainer provisions the credential (manual, per ADR-0019 and the 2.1 steps): create the classic PAT with `repo` + `project` scopes and store it as the `PROJECTS_PAT` repository secret — best done before the apply pull request opens, so the change's own PRs exercise the live path
+- [x] 3.1 Maintainer provisions the credential (manual, per ADR-0019 and the 2.1 steps): create the classic PAT with `repo` + `project` scopes and store it as the `PROJECTS_PAT` repository secret — best done before the apply pull request opens, so the change's own PRs exercise the live path
 
 ## 4. Completion and acceptance (hep-metadex, then archive-time)
 
@@ -32,4 +32,4 @@
 - [x] 4.2 Sweep the `pr-project-inheritance` scenarios against the implemented state: every delta-spec requirement maps to workflow behavior or a documented guard; the advisory-only posture holds on every path; the divergence row and the glossary entry are in place
 - [x] 4.3 Commit implementation work per BDD zone rules and conventional commits (`(#80)` subject suffix); cut the apply branch `80-apply-add-pr-project-inheritance` from `main` after the planning merge, push, and open the implementation pull request per the git discipline — open-and-gate: present it at the **Human review gate**; the merge happens only on the maintainer's merge-time approval
 - [x] 4.4 Confirm the live dogfood: the workflow runs green on this change's own apply pull request and adds it to issue #80's board (the secret from 3.1); a title edit re-runs as a no-op with no duplicate project item
-- [ ] 4.5 Archive-time: from `main` with the implementation merged back and a clean working tree, the archive commit carries `Closes #80`
+- [x] 4.5 Archive-time: from `main` with the implementation merged back and a clean working tree, the archive commit carries `Closes #80`
