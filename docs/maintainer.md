@@ -55,6 +55,7 @@ manifest when syncing with the template:
 | `tools/kit_release_gate.py` | Repo-local [maintainer toolchain](../glossary/technical.md) script the template never ships ([ADR-0006](../adr/0006-python-uv-as-repo-local-maintainer-toolchain.md)): the archive-phase kit release gate with its test suite ([ADR-0010](../adr/0010-enforce-kit-release-discipline-with-reminder-and-archive-gate.md)) | Blocks archiving a kit-touching change until a published kit release contains its changes, printing the per-cause pasteable fix ([#35](https://github.com/DUNE/hep-metadex/issues/35)) |
 | `.github/workflows/agent-pin-gate.yml`, `tools/agent_pin_gate.py` | Agent pin gate (the template ships none): repo-local maintainer automation, never part of the workflow scaffolding — the `kit-reminder.yml` workflow plus `kit_release_gate.py` script pattern ([ADR-0016](../adr/0016-enforce-unpinned-kit-agents-with-a-validation-gate.md)) | Blocking validation-time check ([#68](https://github.com/DUNE/hep-metadex/issues/68)): fails on every pull request and push to `main` when a kit-owned agent file carries an active `model:` frontmatter pin, naming the offending file and pointing at the kit-owned invariant documentation |
 | `.github/workflows/pr-project-inheritance.yml` | **Project inheritance** workflow (the template ships none): repo-local maintainer automation, never part of the workflow scaffolding — the `kit-reminder.yml` pattern ([ADR-0005](../adr/0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md), [ADR-0008](../adr/0008-route-workflow-conventions-to-kit-layers.md)); project writes run as the `PROJECTS_PAT` repository secret, never `GITHUB_TOKEN` ([ADR-0019](../adr/0019-authenticate-project-writes-with-a-repository-secret-pat.md)) | Adds a pull request to every GitHub Project its title-referenced issue belongs to ([#80](https://github.com/DUNE/hep-metadex/issues/80)): advisory-only, zero actions, additive-only at event time; setup and trades documented in this guide's Project-Writing Credential section |
+| `.github/workflows/enhancement-factors.yml`, `.github/workflows/enhancement-factors-start.yml`, `tools/enhancement_factors.py` | **Enhancement-factor measurement** (the template ships none): repo-local maintainer automation, never part of the workflow scaffolding — the `agent-pin-gate.yml` workflow plus `kit_release_gate.py` script pattern ([ADR-0006](../adr/0006-python-uv-as-repo-local-maintainer-toolchain.md), [ADR-0008](../adr/0008-route-workflow-conventions-to-kit-layers.md)); project writes run as the `PROJECTS_PAT` repository secret, never `GITHUB_TOKEN` ([ADR-0019](../adr/0019-authenticate-project-writes-with-a-repository-secret-pat.md)) | Deterministic per-change measurement of agent-assistance enhancement ([#91](https://github.com/DUNE/hep-metadex/issues/91)): a push-triggered Start setter plus a close-event compute with a weekly reconciliation sweep, writing estimate, factors, latency, and band to board fields — advisory-only, every path green; rubric, derivations, and operating steps in [measurement.md](measurement.md) |
 | Not installed | `package.json`, `package-lock.json`, `skills-lock.json` | Outside the install guide's file list; do not add during a sync without a deliberate decision |
 | `pyproject.toml`, `uv.lock`, `.python-version` | Repo-local [maintainer toolchain](../glossary/technical.md) files the template never ships ([ADR-0006](../adr/0006-python-uv-as-repo-local-maintainer-toolchain.md)) | Outside the install guide's file list; do not add during a sync without a deliberate decision |
 | `zensical.toml`, `tools/`, `.github/workflows/docs.yml` | Repo-local [documentation site](../glossary/technical.md) tooling the template never ships ([ADR-0007](../adr/0007-publish-zensical-docs-site-on-github-pages.md)) | Outside the install guide's file list; do not add during a sync without a deliberate decision |
@@ -211,11 +212,14 @@ This is the release discipline:
 Repo-local automation that writes to GitHub Projects runs as a repository
 secret, never `GITHUB_TOKEN` (repository-scoped, no Projects access) —
 [ADR-0019](../adr/0019-authenticate-project-writes-with-a-repository-secret-pat.md).
-Today that is **Project inheritance**
-(`.github/workflows/pr-project-inheritance.yml`); the planned
-enhancement-factor measurement
-([#91](https://github.com/DUNE/hep-metadex/issues/91)) is recorded to share
-the same credential.
+Today two consumers share that credential: **Project inheritance**
+(`.github/workflows/pr-project-inheritance.yml`) and the
+**enhancement-factor measurement** workflows
+(`.github/workflows/enhancement-factors.yml` and
+`.github/workflows/enhancement-factors-start.yml`), which record Start on
+branch pushes and write the per-change metrics on issue close — the planned
+sharing [#91](https://github.com/DUNE/hep-metadex/issues/91) recorded, now
+operative.
 
 **Setup.** Create a classic personal access token (`repo` + `project`
 scopes) and store it as the `PROJECTS_PAT` repository secret — `gh secret
