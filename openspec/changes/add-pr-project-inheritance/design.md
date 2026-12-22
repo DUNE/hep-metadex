@@ -78,21 +78,21 @@ sequenceDiagram
     EV->>WF: opened / edited (title, node id)
     WF->>WF: guard: PROJECTS_PAT present and non-empty?
     alt secret missing or invalid
-        WF->>CK: advisory annotation; exit green
+        WF->>CK: advisory annotation (green exit)
     else
         WF->>WF: parse terminal (#N) from env-carried title
         alt no valid terminal suffix
-            WF->>CK: no additions; exit green
+            WF->>CK: no additions (green exit)
         else
             WF->>API: issue(#N) projectItems + PR projectItems
             alt reference unresolvable
-                WF->>CK: advisory naming the number; exit green
+                WF->>CK: advisory naming the number (green exit)
             else
                 loop each project of the issue
                     alt PR already a member
                         WF->>WF: no change
                     else if project inaccessible to the credential
-                        WF->>CK: per-project advisory; continue
+                        WF->>CK: per-project advisory (loop continues)
                     else
                         WF->>API: addProjectV2ItemById
                         Note over WF,API: the pull request becomes a project member
