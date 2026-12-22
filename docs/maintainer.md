@@ -54,6 +54,7 @@ manifest when syncing with the template:
 | `.github/workflows/kit-reminder.yml` | Kit release reminder workflow (the template ships none): repo-local maintainer automation, never part of the workflow scaffolding — the `release.yml` pattern ([ADR-0010](../adr/0010-enforce-kit-release-discipline-with-reminder-and-archive-gate.md)) | Advisory review-time check ([#35](https://github.com/DUNE/hep-metadex/issues/35)): flags kit-path changes without a kit version bump on pull requests; always green, never blocks merge |
 | `tools/kit_release_gate.py` | Repo-local [maintainer toolchain](../glossary/technical.md) script the template never ships ([ADR-0006](../adr/0006-python-uv-as-repo-local-maintainer-toolchain.md)): the archive-phase kit release gate with its test suite ([ADR-0010](../adr/0010-enforce-kit-release-discipline-with-reminder-and-archive-gate.md)) | Blocks archiving a kit-touching change until a published kit release contains its changes, printing the per-cause pasteable fix ([#35](https://github.com/DUNE/hep-metadex/issues/35)) |
 | `.github/workflows/agent-pin-gate.yml`, `tools/agent_pin_gate.py` | Agent pin gate (the template ships none): repo-local maintainer automation, never part of the workflow scaffolding — the `kit-reminder.yml` workflow plus `kit_release_gate.py` script pattern ([ADR-0016](../adr/0016-enforce-unpinned-kit-agents-with-a-validation-gate.md)) | Blocking validation-time check ([#68](https://github.com/DUNE/hep-metadex/issues/68)): fails on every pull request and push to `main` when a kit-owned agent file carries an active `model:` frontmatter pin, naming the offending file and pointing at the kit-owned invariant documentation |
+| `.github/workflows/pr-project-inheritance.yml` | **Project inheritance** workflow (the template ships none): repo-local maintainer automation, never part of the workflow scaffolding — the `kit-reminder.yml` pattern ([ADR-0005](../adr/0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md), [ADR-0008](../adr/0008-route-workflow-conventions-to-kit-layers.md)); project writes run as the `PROJECTS_PAT` repository secret, never `GITHUB_TOKEN` ([ADR-0019](../adr/0019-authenticate-project-writes-with-a-repository-secret-pat.md)) | Adds a pull request to every GitHub Project its title-referenced issue belongs to ([#80](https://github.com/DUNE/hep-metadex/issues/80)): advisory-only, zero actions, additive-only at event time; setup and trades documented in this guide's Project-Writing Credential section |
 | Not installed | `package.json`, `package-lock.json`, `skills-lock.json` | Outside the install guide's file list; do not add during a sync without a deliberate decision |
 | `pyproject.toml`, `uv.lock`, `.python-version` | Repo-local [maintainer toolchain](../glossary/technical.md) files the template never ships ([ADR-0006](../adr/0006-python-uv-as-repo-local-maintainer-toolchain.md)) | Outside the install guide's file list; do not add during a sync without a deliberate decision |
 | `zensical.toml`, `tools/`, `.github/workflows/docs.yml` | Repo-local [documentation site](../glossary/technical.md) tooling the template never ships ([ADR-0007](../adr/0007-publish-zensical-docs-site-on-github-pages.md)) | Outside the install guide's file list; do not add during a sync without a deliberate decision |
@@ -204,3 +205,47 @@ This is the release discipline:
   `.github/workflows/agent-pin-gate.yml`, and `release.yml` refuses to
   publish a bundle carrying an active pin
   ([ADR-0016](../adr/0016-enforce-unpinned-kit-agents-with-a-validation-gate.md)).
+
+## Project-Writing Credential
+
+Repo-local automation that writes to GitHub Projects runs as a repository
+secret, never `GITHUB_TOKEN` (repository-scoped, no Projects access) —
+[ADR-0019](../adr/0019-authenticate-project-writes-with-a-repository-secret-pat.md).
+Today that is **Project inheritance**
+(`.github/workflows/pr-project-inheritance.yml`); the planned
+enhancement-factor measurement
+([#91](https://github.com/DUNE/hep-metadex/issues/91)) is recorded to share
+the same credential.
+
+**Setup.** Create a classic personal access token (`repo` + `project`
+scopes) and store it as the `PROJECTS_PAT` repository secret — `gh secret
+set PROJECTS_PAT` or Settings → Secrets and variables → Actions. Without
+the secret the workflow stays green and advisory-skips, so setup can land
+at any time.
+
+**Rotation.** Replace the secret's value; no workflow change is needed. An
+expired or revoked token degrades every run to the missing-credential
+advisory — each pull request shows the annotation, so the degrade is
+visible rather than a silent failure.
+
+**Known trades** (accepted with the PAT route, per ADR-0019):
+
+- Board additions are attributed to the PAT owner's personal account — the
+  board's audit trail shows a person, not an automation identity.
+- Fork-opened pull requests never receive repository secrets, so they skip
+  with the missing-credential advisory. If fork inheritance ever matters,
+  the remedy is flipping the trigger to `pull_request_target` — defensible
+  here because the workflow checks out nothing and treats the title as
+  env-carried data — but that is a deliberate change to make, not a
+  default.
+- The check is advisory-only and must never be added to branch protection's
+  required checks: a required advisory would block pull requests the
+  workflow promises never to block.
+
+**GitHub App upgrade path.** When org-owner approval for an org GitHub App
+(with Projects read/write) is available: create and install the App, add
+its App ID and private-key secrets, and mint a per-run token with
+`actions/create-github-app-token` (GitHub-created, so the DUNE Actions
+policy permits it) in place of the PAT secret. This ends the workflow's
+zero-actions property — an accepted trade recorded in ADR-0019; issue
+#91's shared-credential work is the natural trigger.

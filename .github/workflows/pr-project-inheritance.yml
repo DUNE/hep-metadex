@@ -1,0 +1,145 @@
+name: PR project inheritance
+
+on:
+  pull_request:
+    types: [opened, edited]
+
+# No GITHUB_TOKEN usage at all: every GitHub API call in this workflow runs
+# as the PROJECTS_PAT repository secret, because GITHUB_TOKEN is
+# repository-scoped and cannot access Projects (ADR-0019). An empty
+# permissions block is therefore the minimum grant.
+permissions: {}
+
+# Repo-local maintainer automation — never part of the workflow scaffolding
+# adopters copy (the divergence manifest records this row). Per the DUNE
+# organization's Actions policy, only actions owned by DUNE, created by
+# GitHub, or on the org allowlist may be used: this workflow uses no actions
+# at all — no checkout, no token-exchange step — just the runner's
+# preinstalled gh and jq, with the pull request title and node ID arriving
+# in the event payload (the kit-reminder.yml pattern). Re-evaluate after any
+# hosting move.
+
+# A new event on the same pull request supersedes the run in flight: this
+# collapses the opened/edited race window (no API-level dedupe exists), and
+# only the latest state is worth propagating.
+concurrency:
+  group: pr-project-inheritance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  inherit:
+    name: add the pull request to its issue's GitHub Projects
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inherit the referenced issue's projects
+        env:
+          # The secret travels by env and is presented to gh as its token.
+          # A fork-triggered run never receives repository secrets, so the
+          # guard below skips those runs green (the documented v1 gap).
+          GH_TOKEN: ${{ secrets.PROJECTS_PAT }}
+          # Event values reach the script only through env — the title is
+          # untrusted input and is never interpolated inline into the run
+          # block; the script treats it strictly as data to match against.
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NODE_ID: ${{ github.event.pull_request.node_id }}
+        run: |
+          set -euo pipefail
+
+          # Advisory-only automation: every path in this script exits 0.
+          # Skips and failures surface as ::warning annotations, never a
+          # failing status — and the check must never be made required in
+          # branch protection (the kit-reminder posture).
+
+          advisory() {
+            echo "::warning title=PR project inheritance::$*"
+          }
+
+          # --- credential guard ---
+          if [ -z "${GH_TOKEN:-}" ]; then
+            advisory "PROJECTS_PAT is not configured on this repository; skipping project inheritance."
+            exit 0
+          fi
+
+          # --- title parse: the terminal (#N) subject suffix only ---
+          # The repo convention is a (#N) suffix at the end of the title;
+          # only that reference is honored — a second, nonterminal (#N)
+          # (a cherry-pick-style title, say) is ignored. The title is only
+          # ever matched as data; nothing from it is executed or echoed.
+          issue_number=""
+          if [[ "${PR_TITLE:-}" =~ \(#([0-9]+)\)[[:space:]]*$ ]]; then
+            issue_number="${BASH_REMATCH[1]}"
+          fi
+          if [ -z "$issue_number" ]; then
+            advisory "The pull request title has no terminal (#N) issue reference; nothing to inherit."
+            exit 0
+          fi
+
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY#*/}"
+
+          # --- one round trip: the issue's projects and the PR's current
+          # membership, so re-runs add only what is missing ---
+          lookup="$(gh api graphql \
+            -f query='query($owner:String!,$repo:String!,$issueNumber:Int!,$prId:ID!){
+              repository(owner:$owner,name:$repo){
+                issue(number:$issueNumber){
+                  projectItems(first:100){ nodes { project { id } } }
+                }
+              }
+              node(id:$prId){
+                ... on PullRequest {
+                  projectItems(first:100){ nodes { project { id } } }
+                }
+              }
+            }' \
+            -f owner="$owner" \
+            -f repo="$repo" \
+            -F issueNumber="$issue_number" \
+            -f prId="${PR_NODE_ID:-}" \
+          )" || {
+            advisory "The project lookup for issue #${issue_number} failed; skipping."
+            exit 0
+          }
+
+          if [ "$(jq -r '.data.repository.issue' <<<"$lookup")" = "null" ]; then
+            advisory "The title references issue #${issue_number}, which does not resolve in this repository; nothing to inherit."
+            exit 0
+          fi
+
+          mapfile -t issue_projects < <(jq -r '.data.repository.issue.projectItems.nodes[].project.id' <<<"$lookup")
+          mapfile -t pr_projects < <(jq -r '.data.node.projectItems.nodes[].project.id // empty' <<<"$lookup")
+
+          if [ "${#issue_projects[@]}" -eq 0 ]; then
+            echo "Issue #${issue_number} belongs to no GitHub Projects; nothing to inherit."
+            exit 0
+          fi
+
+          # --- per-project propagation, isolated per project: one
+          # inaccessible project draws an advisory and the rest continue ---
+          added=0
+          for project_id in "${issue_projects[@]}"; do
+            already=false
+            for member_id in ${pr_projects[@]+"${pr_projects[@]}"}; do
+              if [ "$project_id" = "$member_id" ]; then
+                already=true
+                break
+              fi
+            done
+            if [ "$already" = true ]; then
+              continue
+            fi
+            if gh api graphql \
+                -f query='mutation($project:ID!,$content:ID!){
+                  addProjectV2ItemById(input:{projectId:$project,contentId:$content}){
+                    item { id }
+                  }
+                }' \
+                -f project="$project_id" \
+                -f content="${PR_NODE_ID:-}"; then
+              added=$((added + 1))
+            else
+              advisory "Could not add this pull request to one of issue #${issue_number}'s projects (it may be outside the credential's access); continuing with the rest."
+            fi
+          done
+
+          echo "Project inheritance complete for issue #${issue_number}: ${added} addition(s), $((${#issue_projects[@]} - added)) already present or unreachable."
