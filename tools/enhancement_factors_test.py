@@ -9,7 +9,10 @@ predicate, and the five board values), and the start mode's branch
 classification — plus the GitHub I/O read layer: the advisory
 annotation, the ApiError failure type, the urllib transports, the
 GraphQL/REST client, the board resolution, item membership, and the
-issue/pull-request fetches. I/O tests inject fake transports at the
+issue/pull-request fetches; and the GitHub I/O write layer: the Start
+date's read and write-once behavior, the three field mutators, the
+metric writes, and the sweep's earliest-commit, issue-branch, and
+closed-unmeasured lookups. I/O tests inject fake transports at the
 client's constructor seam and point the real transports at ``data:``
 URLs or a patched urlopen, so no test touches the network. The CLI
 modes are later batches and are deliberately not exercised here.
@@ -1053,6 +1056,528 @@ class FetchPullsTest(unittest.TestCase):
         self.assertEqual(len(prs), 1000)
         self.assertEqual(len(get.urls), 10)
         self.assertTrue(get.urls[-1].endswith("page=10"))
+
+
+def _item_fields_envelope(nodes):
+    """A get_start_date GraphQL response: the item's field-value nodes."""
+    return {"data": {"node": {"fieldValues": {"nodes": nodes}}}}
+
+
+def _date_value(name, date):
+    """A ProjectV2ItemFieldDateValue node for a named field."""
+    return {"field": {"name": name}, "date": date}
+
+
+class GetStartDateTest(unittest.TestCase):
+    def test_returns_the_items_start_date_value(self):
+        post = _FakePost(
+            [_item_fields_envelope([_date_value("Start date", "2026-12-21")])]
+        )
+        result = enhancement_factors.get_start_date(
+            _make_gh(post=post), "ITM_42"
+        )
+        self.assertEqual(result, "2026-12-21")
+        self.assertEqual(len(post.calls), 1)
+        self.assertIn("ProjectV2ItemFieldDateValue", post.queries[0])
+        self.assertEqual(post.variables[0], {"item": "ITM_42"})
+
+    def test_an_item_with_no_start_date_value_yields_none(self):
+        post = _FakePost(
+            [_item_fields_envelope([_date_value("Sprint start", "2026-11-30")])]
+        )
+        result = enhancement_factors.get_start_date(
+            _make_gh(post=post), "ITM_42"
+        )
+        self.assertIsNone(result)
+
+    def test_non_date_field_values_are_ignored(self):
+        nodes = [
+            {"field": {"name": "Estimate days"}, "number": 4.0},
+            _date_value("Start date", "2026-12-21"),
+        ]
+        post = _FakePost([_item_fields_envelope(nodes)])
+        result = enhancement_factors.get_start_date(
+            _make_gh(post=post), "ITM_42"
+        )
+        self.assertEqual(result, "2026-12-21")
+
+
+def _writable_board():
+    """A Board with every field and band option resolved, as load_board builds one."""
+    return enhancement_factors.Board(
+        project_id="PVT_1",
+        field_ids={
+            "Start date": "F_START",
+            "Estimate days": "F_ESTIMATE",
+            "Impl factor": "F_IMPL",
+            "Delivery factor": "F_DELIVERY",
+            "Review latency": "F_REVIEW",
+            "Factor band": "F_BAND",
+        },
+        option_ids={
+            ("Factor band", band): f"F_BAND_opt{i}"
+            for i, band in enumerate(enhancement_factors.FACTOR_BANDS)
+        },
+        missing=(),
+    )
+
+
+def _mutation_envelope(item_id):
+    """A successful updateProjectV2ItemFieldValue GraphQL response."""
+    return {
+        "data": {
+            "updateProjectV2ItemFieldValue": {
+                "projectV2Item": {"id": item_id}
+            }
+        }
+    }
+
+
+class SetFieldDateTest(unittest.TestCase):
+    def test_sends_the_mutation_and_returns_the_item_id(self):
+        post = _FakePost([_mutation_envelope("ITM_42")])
+        result = enhancement_factors.set_field_date(
+            _make_gh(post=post),
+            _writable_board(),
+            "ITM_42",
+            "Start date",
+            datetime.date(2026, 12, 22),
+        )
+        self.assertEqual(result, "ITM_42")
+        self.assertIn("updateProjectV2ItemFieldValue", post.queries[0])
+        self.assertEqual(
+            post.variables[0],
+            {
+                "projectId": "PVT_1",
+                "itemId": "ITM_42",
+                "fieldId": "F_START",
+                "value": {"date": "2026-12-22"},
+            },
+        )
+
+    def test_a_field_absent_from_the_board_raises_api_error_naming_it(self):
+        full = _writable_board()
+        board = full._replace(
+            field_ids={
+                name: field_id
+                for name, field_id in full.field_ids.items()
+                if name != "Start date"
+            }
+        )
+        post = _FakePost([])
+        with self.assertRaises(enhancement_factors.ApiError) as raised:
+            enhancement_factors.set_field_date(
+                _make_gh(post=post),
+                board,
+                "ITM_42",
+                "Start date",
+                datetime.date(2026, 12, 22),
+            )
+        self.assertIn("Start date", str(raised.exception))
+        self.assertEqual(post.calls, [])
+
+
+class SetFieldNumberTest(unittest.TestCase):
+    def test_sends_the_number_value_with_the_fields_id(self):
+        post = _FakePost([_mutation_envelope("ITM_42")])
+        result = enhancement_factors.set_field_number(
+            _make_gh(post=post),
+            _writable_board(),
+            "ITM_42",
+            "Impl factor",
+            4.0,
+        )
+        self.assertEqual(result, "ITM_42")
+        self.assertIn("updateProjectV2ItemFieldValue", post.queries[0])
+        self.assertEqual(
+            post.variables[0],
+            {
+                "projectId": "PVT_1",
+                "itemId": "ITM_42",
+                "fieldId": "F_IMPL",
+                "value": {"number": 4.0},
+            },
+        )
+
+
+class SetFieldOptionTest(unittest.TestCase):
+    def test_sends_the_option_id_looked_up_from_the_board(self):
+        post = _FakePost([_mutation_envelope("ITM_42")])
+        result = enhancement_factors.set_field_option(
+            _make_gh(post=post),
+            _writable_board(),
+            "ITM_42",
+            "Factor band",
+            "4-8x",
+        )
+        self.assertEqual(result, "ITM_42")
+        self.assertIn("updateProjectV2ItemFieldValue", post.queries[0])
+        self.assertEqual(
+            post.variables[0],
+            {
+                "projectId": "PVT_1",
+                "itemId": "ITM_42",
+                "fieldId": "F_BAND",
+                "value": {"singleSelectOptionId": "F_BAND_opt3"},
+            },
+        )
+
+    def test_a_missing_option_raises_api_error_naming_it(self):
+        full = _writable_board()
+        board = full._replace(option_ids={})
+        post = _FakePost([])
+        with self.assertRaises(enhancement_factors.ApiError) as raised:
+            enhancement_factors.set_field_option(
+                _make_gh(post=post), board, "ITM_42", "Factor band", "4-8x"
+            )
+        self.assertIn("4-8x", str(raised.exception))
+        self.assertEqual(post.calls, [])
+
+
+class SetStartOnceTest(unittest.TestCase):
+    def test_an_already_set_start_returns_false_with_no_mutation(self):
+        post = _FakePost(
+            [_item_fields_envelope([_date_value("Start date", "2026-12-21")])]
+        )
+        result = enhancement_factors.set_start_once(
+            _make_gh(post=post),
+            _writable_board(),
+            "ITM_42",
+            datetime.date(2026, 12, 22),
+        )
+        self.assertFalse(result)
+        self.assertEqual(len(post.calls), 1)
+        self.assertFalse(
+            any("updateProjectV2ItemFieldValue" in query for query in post.queries)
+        )
+
+    def test_an_unset_start_writes_the_date_and_returns_true(self):
+        post = _FakePost(
+            [_item_fields_envelope([]), _mutation_envelope("ITM_42")]
+        )
+        result = enhancement_factors.set_start_once(
+            _make_gh(post=post),
+            _writable_board(),
+            "ITM_42",
+            datetime.date(2026, 12, 22),
+        )
+        self.assertTrue(result)
+        self.assertEqual(len(post.calls), 2)
+        self.assertIn("updateProjectV2ItemFieldValue", post.queries[1])
+        self.assertEqual(
+            post.variables[1],
+            {
+                "projectId": "PVT_1",
+                "itemId": "ITM_42",
+                "fieldId": "F_START",
+                "value": {"date": "2026-12-22"},
+            },
+        )
+
+
+class WriteMetricsTest(unittest.TestCase):
+    def test_a_full_dict_writes_four_numbers_and_the_band_option(self):
+        metrics = {
+            "estimate_days": 4.0,
+            "impl_factor": 4.0,
+            "delivery_factor": 2.0,
+            "review_latency": 2.0,
+            "factor_band": "4-8x",
+        }
+        post = _FakePost([_mutation_envelope("ITM_42")] * 5)
+        result = enhancement_factors.write_metrics(
+            _make_gh(post=post), _writable_board(), "ITM_42", metrics
+        )
+        self.assertIsNone(result)
+        self.assertEqual(len(post.calls), 5)
+        expected = [
+            ("F_ESTIMATE", {"number": 4.0}),
+            ("F_IMPL", {"number": 4.0}),
+            ("F_DELIVERY", {"number": 2.0}),
+            ("F_REVIEW", {"number": 2.0}),
+            ("F_BAND", {"singleSelectOptionId": "F_BAND_opt3"}),
+        ]
+        for variables, (field_id, value) in zip(post.variables, expected):
+            with self.subTest(field_id=field_id):
+                self.assertEqual(
+                    variables,
+                    {
+                        "projectId": "PVT_1",
+                        "itemId": "ITM_42",
+                        "fieldId": field_id,
+                        "value": value,
+                    },
+                )
+
+    def test_none_valued_metrics_are_skipped_entirely(self):
+        metrics = {
+            "estimate_days": 4.0,
+            "impl_factor": None,
+            "delivery_factor": 2.0,
+            "review_latency": None,
+            "factor_band": None,
+        }
+        post = _FakePost([_mutation_envelope("ITM_42")] * 2)
+        enhancement_factors.write_metrics(
+            _make_gh(post=post), _writable_board(), "ITM_42", metrics
+        )
+        written_fields = [variables["fieldId"] for variables in post.variables]
+        self.assertEqual(written_fields, ["F_ESTIMATE", "F_DELIVERY"])
+        self.assertNotIn("F_IMPL", written_fields)
+        self.assertNotIn("F_REVIEW", written_fields)
+        self.assertNotIn("F_BAND", written_fields)
+
+
+def _commit_record(date):
+    """A REST commits-list entry, as GitHub returns it (newest first)."""
+    return {"sha": f"sha-{date}", "commit": {"committer": {"date": date}}}
+
+
+class EarliestCommitDateTest(unittest.TestCase):
+    COMMITS_URL = (
+        "https://api.github.com/repos/dune/hep-metadex/commits"
+        "?sha=42-add-foo&per_page=100&page=1"
+    )
+
+    def test_a_single_page_returns_its_last_entrys_committer_date(self):
+        commits = [
+            _commit_record("2026-12-05T09:00:00Z"),
+            _commit_record("2026-12-01T09:00:00Z"),
+            _commit_record("2026-11-28T09:00:00Z"),
+        ]
+        get = _FakeGet([commits])
+        result = enhancement_factors.earliest_commit_date(
+            _make_gh(get=get), "42-add-foo"
+        )
+        self.assertEqual(result, "2026-11-28T09:00:00Z")
+        self.assertEqual(get.urls, [self.COMMITS_URL])
+
+    def test_a_404_yields_none(self):
+        get = _FakeGet([enhancement_factors.ApiError("HTTP 404: Not Found")])
+        result = enhancement_factors.earliest_commit_date(
+            _make_gh(get=get), "42-gone"
+        )
+        self.assertIsNone(result)
+
+    def test_walks_to_the_next_page_while_full_pages_return(self):
+        full_page = [
+            _commit_record(f"2026-12-05T09:00:{i:02d}Z") for i in range(100)
+        ]
+        short_page = [_commit_record("2026-11-20T09:00:00Z")]
+        get = _FakeGet([full_page, short_page])
+        result = enhancement_factors.earliest_commit_date(
+            _make_gh(get=get), "42-add-foo"
+        )
+        self.assertEqual(result, "2026-11-20T09:00:00Z")
+        self.assertEqual(
+            get.urls,
+            [
+                self.COMMITS_URL,
+                self.COMMITS_URL.removesuffix("page=1") + "page=2",
+            ],
+        )
+
+    def test_an_empty_list_yields_none(self):
+        get = _FakeGet([[]])
+        result = enhancement_factors.earliest_commit_date(
+            _make_gh(get=get), "42-add-foo"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(len(get.urls), 1)
+
+    def test_a_non_404_api_error_propagates(self):
+        get = _FakeGet(
+            [enhancement_factors.ApiError("HTTP 500: Server Error")]
+        )
+        with self.assertRaises(enhancement_factors.ApiError):
+            enhancement_factors.earliest_commit_date(
+                _make_gh(get=get), "42-add-foo"
+            )
+
+    def test_caps_at_twenty_pages(self):
+        pages = [
+            [_commit_record(f"2026-12-01T09:00:{i:02d}Z") for i in range(100)]
+            for _ in range(19)
+        ]
+        pages.append(
+            [_commit_record(f"2026-11-01T09:00:{i:02d}Z") for i in range(100)]
+        )
+        get = _FakeGet(pages)
+        result = enhancement_factors.earliest_commit_date(
+            _make_gh(get=get), "42-add-foo"
+        )
+        self.assertEqual(result, "2026-11-01T09:00:99Z")
+        self.assertEqual(len(get.urls), 20)
+        self.assertTrue(get.urls[-1].endswith("page=20"))
+
+
+def _branch_record(name):
+    """A REST branches-list entry, as GitHub returns it."""
+    return {"name": name, "commit": {"sha": "abc123"}}
+
+
+class FindIssueBranchTest(unittest.TestCase):
+    BRANCHES_URL = (
+        "https://api.github.com/repos/dune/hep-metadex/branches"
+        "?per_page=100&page=1"
+    )
+
+    def _commits_url(self, branch):
+        return (
+            "https://api.github.com/repos/dune/hep-metadex/commits"
+            f"?sha={branch}&per_page=100&page=1"
+        )
+
+    def test_picks_the_matching_issue_branch_from_the_branch_list(self):
+        branches = [
+            _branch_record("42-add-foo"),
+            _branch_record("42-apply-add-foo"),
+            _branch_record("main"),
+            _branch_record("43-add-bar"),
+        ]
+        get = _FakeGet([branches])
+        result = enhancement_factors.find_issue_branch(
+            _make_gh(get=get), 42
+        )
+        self.assertEqual(result, "42-add-foo")
+        # A single match resolves without dating its commits.
+        self.assertEqual(get.urls, [self.BRANCHES_URL])
+
+    def test_no_matching_branch_yields_none(self):
+        branches = [_branch_record("main"), _branch_record("43-add-bar")]
+        get = _FakeGet([branches])
+        result = enhancement_factors.find_issue_branch(
+            _make_gh(get=get), 42
+        )
+        self.assertIsNone(result)
+
+    def test_two_matching_branches_resolve_to_the_earlier_commits(self):
+        branches = [
+            _branch_record("42-fix-gate"),
+            _branch_record("42-add-data-catalog"),
+        ]
+        get = _FakeGet(
+            [
+                branches,
+                [_commit_record("2026-12-05T09:00:00Z")],
+                [_commit_record("2026-12-01T09:00:00Z")],
+            ]
+        )
+        result = enhancement_factors.find_issue_branch(
+            _make_gh(get=get), 42
+        )
+        self.assertEqual(result, "42-add-data-catalog")
+        self.assertEqual(
+            get.urls,
+            [
+                self.BRANCHES_URL,
+                self._commits_url("42-fix-gate"),
+                self._commits_url("42-add-data-catalog"),
+            ],
+        )
+
+    def test_an_undatable_branch_sorts_after_a_dated_one(self):
+        branches = [
+            _branch_record("42-gone-branch"),
+            _branch_record("42-add-data-catalog"),
+        ]
+        get = _FakeGet(
+            [
+                branches,
+                enhancement_factors.ApiError("HTTP 404: Not Found"),
+                [_commit_record("2026-12-01T09:00:00Z")],
+            ]
+        )
+        result = enhancement_factors.find_issue_branch(
+            _make_gh(get=get), 42
+        )
+        self.assertEqual(result, "42-add-data-catalog")
+
+    def test_caps_at_ten_branch_pages(self):
+        pages = [
+            [_branch_record(f"other-{page}-{i}") for i in range(100)]
+            for page in range(10)
+        ]
+        get = _FakeGet(pages)
+        result = enhancement_factors.find_issue_branch(
+            _make_gh(get=get), 42
+        )
+        self.assertIsNone(result)
+        self.assertEqual(len(get.urls), 10)
+        self.assertTrue(get.urls[-1].endswith("page=10"))
+
+
+def _measurement_item(number, state, number_values=()):
+    """An item node with Issue content and Number field values."""
+    return {
+        "content": {"number": number, "state": state},
+        "fieldValues": {
+            "nodes": [
+                {"field": {"name": name}, "number": value}
+                for name, value in number_values
+            ]
+        },
+    }
+
+
+class ListOpenMeasurementsTest(unittest.TestCase):
+    def test_returns_a_closed_issue_without_an_impl_factor_value(self):
+        nodes = [
+            _measurement_item(42, "CLOSED", [("Estimate days", 4.0)]),
+        ]
+        post = _FakePost([_items_page_envelope(nodes, has_next=False)])
+        result = enhancement_factors.list_open_measurements(
+            _make_gh(post=post), _board()
+        )
+        self.assertEqual(result, [42])
+        self.assertIn("ProjectV2ItemFieldNumberValue", post.queries[0])
+        self.assertEqual(
+            post.variables[0], {"projectId": "PVT_1", "cursor": None}
+        )
+
+    def test_only_closed_unmeasured_issues_qualify(self):
+        pr_item = {"content": {}, "fieldValues": {"nodes": []}}
+        nodes = [
+            _measurement_item(42, "CLOSED"),
+            _measurement_item(43, "CLOSED", [("Impl factor", 4.0)]),
+            _measurement_item(44, "OPEN"),
+            pr_item,
+        ]
+        post = _FakePost([_items_page_envelope(nodes, has_next=False)])
+        result = enhancement_factors.list_open_measurements(
+            _make_gh(post=post), _board()
+        )
+        self.assertEqual(result, [42])
+
+    def test_walks_items_across_a_cursor_boundary(self):
+        pages = [
+            _items_page_envelope(
+                [_measurement_item(40, "CLOSED")],
+                has_next=True,
+                end_cursor="cursor-1",
+            ),
+            _items_page_envelope(
+                [_measurement_item(42, "CLOSED")], has_next=False
+            ),
+        ]
+        post = _FakePost(pages)
+        result = enhancement_factors.list_open_measurements(
+            _make_gh(post=post), _board()
+        )
+        self.assertEqual(result, [40, 42])
+        self.assertEqual(post.variables[0]["cursor"], None)
+        self.assertEqual(post.variables[1]["cursor"], "cursor-1")
+
+    def test_the_result_is_sorted(self):
+        nodes = [
+            _measurement_item(45, "CLOSED"),
+            _measurement_item(42, "CLOSED"),
+        ]
+        post = _FakePost([_items_page_envelope(nodes, has_next=False)])
+        result = enhancement_factors.list_open_measurements(
+            _make_gh(post=post), _board()
+        )
+        self.assertEqual(result, [42, 45])
 
 
 if __name__ == "__main__":

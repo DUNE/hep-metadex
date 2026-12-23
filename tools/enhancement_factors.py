@@ -25,6 +25,7 @@ import json
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import NamedTuple
 
@@ -659,6 +660,306 @@ def fetch_pulls(gh: GitHub) -> list[PullRequest]:
         if len(records) < 100:
             break
     return prs
+
+
+_START_DATE_QUERY = """
+query($item: ID!) {
+  node(id: $item) {
+    ... on ProjectV2Item {
+      fieldValues(first: 20) {
+        nodes {
+          ... on ProjectV2ItemFieldDateValue {
+            field {
+              ... on ProjectV2FieldCommon {
+                name
+              }
+            }
+            date
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def get_start_date(gh: GitHub, item_id: str) -> str | None:
+    """Return the item's Start date value, or None when it is unset.
+
+    One query over the item's field values, matching the Date value
+    whose field is the board's Start date. Every no-value case reads
+    the same — the field unset, the field absent from the board, or
+    only non-date values on the item — because the start mode treats
+    "no Start yet" as its write case, never an exception.
+    """
+    data = gh.graphql(_START_DATE_QUERY, {"item": item_id})
+    node = data.get("node") or {}
+    for value in (node.get("fieldValues") or {}).get("nodes", []):
+        field = value.get("field")
+        if field is not None and field.get("name") == FIELD_START_DATE:
+            return value.get("date")
+    return None
+
+
+_SET_FIELD_MUTATION = """
+mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $value: ProjectV2FieldValue!) {
+  updateProjectV2ItemFieldValue(
+    input: {
+      projectId: $projectId
+      itemId: $itemId
+      fieldId: $fieldId
+      value: $value
+    }
+  ) {
+    projectV2Item {
+      id
+    }
+  }
+}
+"""
+
+
+def _mutate_field(
+    gh: GitHub, board: Board, item_id: str, field_name: str, value: dict
+) -> str:
+    """Run one field-value mutation and return the item id it reports.
+
+    The single write path under every set_field_* primitive: resolve
+    the field id from the Board, send the updateProjectV2ItemFieldValue
+    mutation with the caller's value payload, and return the mutation's
+    ``projectV2Item.id``. A field absent from the Board is a caller bug
+    — the CLI modes pre-check ``Board.missing`` — so it raises ApiError
+    naming the field rather than writing against a guessed id.
+    """
+    field_id = board.field_ids.get(field_name)
+    if field_id is None:
+        raise ApiError(f'field "{field_name}" is missing from the board')
+    data = gh.graphql(
+        _SET_FIELD_MUTATION,
+        {
+            "projectId": board.project_id,
+            "itemId": item_id,
+            "fieldId": field_id,
+            "value": value,
+        },
+    )
+    return data["updateProjectV2ItemFieldValue"]["projectV2Item"]["id"]
+
+
+def set_field_date(
+    gh: GitHub,
+    board: Board,
+    item_id: str,
+    field_name: str,
+    value: datetime.date,
+) -> str:
+    """Write a Date field and return the mutation's item id."""
+    return _mutate_field(
+        gh, board, item_id, field_name, {"date": value.isoformat()}
+    )
+
+
+def set_field_number(
+    gh: GitHub, board: Board, item_id: str, field_name: str, value: float
+) -> str:
+    """Write a Number field and return the mutation's item id."""
+    return _mutate_field(gh, board, item_id, field_name, {"number": value})
+
+
+def set_field_option(
+    gh: GitHub,
+    board: Board,
+    item_id: str,
+    field_name: str,
+    option_name: str,
+) -> str:
+    """Write a single-select option and return the mutation's item id.
+
+    The option's id resolves from the Board's (field, option) pairs;
+    like a missing field, a missing option is a caller bug the CLI
+    pre-checks via ``Board.missing`` and raises ApiError naming.
+    """
+    option_id = board.option_ids.get((field_name, option_name))
+    if option_id is None:
+        raise ApiError(
+            f'option "{option_name}" on field "{field_name}" '
+            "is missing from the board"
+        )
+    return _mutate_field(
+        gh, board, item_id, field_name, {"singleSelectOptionId": option_id}
+    )
+
+
+def set_start_once(
+    gh: GitHub, board: Board, item_id: str, start: datetime.date
+) -> bool:
+    """Write the Start date only when unset; True iff this call wrote it.
+
+    The measurement's invariant: a change's Start is its issue branch's
+    first push, recorded once and never updated afterward — later
+    pushes to the same branch find the existing value and write
+    nothing. Returns False, issuing no mutation at all, when the item
+    already carries a Start date.
+    """
+    if get_start_date(gh, item_id) is not None:
+        return False
+    set_field_date(gh, board, item_id, FIELD_START_DATE, start)
+    return True
+
+
+def write_metrics(
+    gh: GitHub, board: Board, item_id: str, metrics: dict
+) -> None:
+    """Write one change's derived metrics to its board item.
+
+    Each of ``derive_metrics``' five values lands on its field — the
+    four Number writes in the derivation's key order, then the Factor
+    band option. A None value is an unresolvable metric and is simply
+    not written: partial writes are the specified behavior, so a
+    change without an implementation PR still records its estimate and
+    delivery factor.
+    """
+    numbers = (
+        ("estimate_days", FIELD_ESTIMATE_DAYS),
+        ("impl_factor", FIELD_IMPL_FACTOR),
+        ("delivery_factor", FIELD_DELIVERY_FACTOR),
+        ("review_latency", FIELD_REVIEW_LATENCY),
+    )
+    for key, field_name in numbers:
+        value = metrics.get(key)
+        if value is not None:
+            set_field_number(gh, board, item_id, field_name, value)
+    band = metrics.get("factor_band")
+    if band is not None:
+        set_field_option(gh, board, item_id, FIELD_FACTOR_BAND, band)
+
+
+def earliest_commit_date(gh: GitHub, branch: str) -> str | None:
+    """Return the branch's earliest commit's committer date, or None.
+
+    The commits list is newest-first, so the earliest commit is the
+    LAST entry of the final page; pages walk while full 100-entry
+    pages return, capped at twenty. A 404 — the branch is gone — and
+    an empty list read as None: the sweep treats "no earliest commit"
+    as advisory data, not an exception. Any other API failure still
+    raises for the CLI to advisory-catch.
+    """
+    sha = urllib.parse.quote(branch, safe="")
+    for page in range(1, 21):
+        try:
+            commits = gh.rest(f"commits?sha={sha}&per_page=100&page={page}")
+        except ApiError as error:
+            # The transport renders every non-2xx status as
+            # "HTTP <code>: …"; only the 404 is anticipated here.
+            if not str(error).startswith("HTTP 404:"):
+                raise
+            return None
+        if not commits:
+            return None
+        if len(commits) < 100 or page == 20:
+            return commits[-1]["commit"]["committer"]["date"]
+
+
+def find_issue_branch(gh: GitHub, issue_number: int) -> str | None:
+    """Return the change's issue branch, or None when none exists.
+
+    Walks the repository's branches keeping names that classify to the
+    issue — the apply phase's branches and non-issue branches drop out
+    through ``classify_ref``. A single match resolves without further
+    lookups. Several matches (a renumbered change, a stale branch)
+    date each candidate's earliest commit, in listing order, and
+    resolve to the earliest; branches whose earliest commit cannot be
+    read sort last, and an all-way tie keeps listing order.
+    """
+    candidates = []
+    for page in range(1, 11):
+        branches = gh.rest(f"branches?per_page=100&page={page}")
+        candidates.extend(
+            record["name"]
+            for record in branches
+            if classify_ref(record["name"]) == issue_number
+        )
+        if len(branches) < 100:
+            break
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+    dated = [(earliest_commit_date(gh, name), name) for name in candidates]
+    earliest = min(dated, key=lambda pair: (pair[0] is None, pair[0] or ""))
+    return earliest[1]
+
+
+_MEASUREMENTS_QUERY = """
+query($projectId: ID!, $cursor: String) {
+  node(id: $projectId) {
+    ... on ProjectV2 {
+      items(first: 100, after: $cursor) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          content {
+            ... on Issue {
+              number
+              state
+            }
+          }
+          fieldValues(first: 20) {
+            nodes {
+              ... on ProjectV2ItemFieldNumberValue {
+                field {
+                  ... on ProjectV2FieldCommon {
+                    name
+                  }
+                }
+                number
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def list_open_measurements(gh: GitHub, board: Board) -> list[int]:
+    """List the board's closed issues with no Impl factor value.
+
+    The weekly sweep's worklist: items whose issue is closed — the
+    change is delivered — but whose Impl factor field carries no
+    Number value, so the compute mode's write never landed (the change
+    predates the measurement, or a run failed). Open issues and
+    pull-request items never qualify: an open change is still in
+    flight, and a PR item surfaces no issue state under the Issue-only
+    fragment. Returns the issue numbers, sorted.
+    """
+    numbers = []
+    cursor = None
+    while True:
+        data = gh.graphql(
+            _MEASUREMENTS_QUERY,
+            {"projectId": board.project_id, "cursor": cursor},
+        )
+        items = data["node"]["items"]
+        for node in items["nodes"]:
+            content = node.get("content")
+            if content is None or content.get("state") != "CLOSED":
+                continue
+            measured = any(
+                (value.get("field") or {}).get("name") == FIELD_IMPL_FACTOR
+                for value in (node.get("fieldValues") or {}).get("nodes", [])
+            )
+            if not measured:
+                numbers.append(content["number"])
+        page_info = items["pageInfo"]
+        if not page_info["hasNextPage"]:
+            return sorted(numbers)
+        cursor = page_info["endCursor"]
 
 
 def run_start(args: argparse.Namespace) -> int:
