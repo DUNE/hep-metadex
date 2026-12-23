@@ -147,9 +147,14 @@ starts; an issue that reaches close without one simply is not measured.
 
 ### If you maintain the board
 
-**Fields** — create six fields on project #43, every one Public visibility
-(board UI: field settings → visibility; `gh project field-create` where it
-covers the type):
+**Fields** — create six fields on project #43 with the board's `+` →
+**New field** (`gh project field-create` where it covers the type).
+Project fields carry no visibility setting: on a public board they are
+visible to anyone who can view the project, which meets the measurement's
+public-visibility requirement. Do not create them as organization-level
+issue fields — those default to Restricted visibility and do not display
+on public projects until each is flipped to Public (org Settings →
+Planning → Issue fields):
 
 | Field | Type | Notes |
 |---|---|---|
