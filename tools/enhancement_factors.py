@@ -465,11 +465,9 @@ query($login: String!, $number: Int!) {
           ... on ProjectV2SingleSelectField {
             id
             name
-            options(first: 20) {
-              nodes {
-                id
-                name
-              }
+            options {
+              id
+              name
             }
           }
         }
@@ -529,10 +527,11 @@ def load_board(gh: GitHub) -> Board:
     band_node = by_name.get(FIELD_FACTOR_BAND)
     # A missing Factor band field subsumes its options: naming the
     # field is the actionable fix, so its options are not enumerated.
+    # `options` is a plain list in the live schema — probed
+    # 2026-12-23 — not a paginated connection.
     if band_node is not None:
         band_options = {
-            option["name"]: option["id"]
-            for option in band_node["options"]["nodes"]
+            option["name"]: option["id"] for option in band_node["options"]
         }
         for band in FACTOR_BANDS:
             if band in band_options:

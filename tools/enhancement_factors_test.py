@@ -716,16 +716,18 @@ def _field_node(node_id, name):
 
 
 def _select_node(node_id, name, options):
-    """A ProjectV2SingleSelectField node with its option nodes."""
+    """A ProjectV2SingleSelectField node with its option list.
+
+    Mirrors the live schema (probed 2026-12-23): ``options`` is a
+    plain list of option objects, not a paginated connection.
+    """
     return {
         "id": node_id,
         "name": name,
-        "options": {
-            "nodes": [
-                {"id": f"{node_id}_opt{i}", "name": option}
-                for i, option in enumerate(options)
-            ]
-        },
+        "options": [
+            {"id": f"{node_id}_opt{i}", "name": option}
+            for i, option in enumerate(options)
+        ],
     }
 
 
@@ -759,6 +761,15 @@ def _full_board_nodes():
 
 
 class LoadBoardTest(unittest.TestCase):
+    def test_the_board_query_omits_pagination_on_options(self):
+        # Verified live against GitHub's schema (2026-12-23): the
+        # single-select field's `options` accepts no `first` argument
+        # — sending one fails the whole board query.
+        post = _FakePost([_board_envelope("PVT_1", _full_board_nodes())])
+        enhancement_factors.load_board(_make_gh(post=post))
+        self.assertNotIn("options(first:", post.queries[0])
+        self.assertIn("options {", post.queries[0])
+
     def test_fills_field_ids_and_option_ids_from_the_project(self):
         post = _FakePost([_board_envelope("PVT_1", _full_board_nodes())])
         board = enhancement_factors.load_board(_make_gh(post=post))
