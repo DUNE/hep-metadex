@@ -1,24 +1,34 @@
 """Unit tests for tools/enhancement_factors.py — stdlib unittest only.
 
-This file covers the tool's pure compute core: the pinned estimate
+This file covers the tool's pure compute core — the pinned estimate
 label's parse, the working-day math (UTC date reduction, half-open
 Monday–Friday counting, the duration floor, the factor cap, banding,
 and the stored two-decimal precision), the per-change metric
 derivations (implementation-PR selection, the not-planned skip
 predicate, and the five board values), and the start mode's branch
-classification. Everything under test is pure (no I/O, no network),
-so every test calls the functions directly with literal inputs. The
-CLI modes are later batches and are deliberately not exercised here.
+classification — plus the GitHub I/O read layer: the advisory
+annotation, the ApiError failure type, the urllib transports, the
+GraphQL/REST client, the board resolution, item membership, and the
+issue/pull-request fetches. I/O tests inject fake transports at the
+client's constructor seam and point the real transports at ``data:``
+URLs or a patched urlopen, so no test touches the network. The CLI
+modes are later batches and are deliberately not exercised here.
 
 Run from the repository root:
 
     uv run python -m unittest discover -s tools -p "*_test.py"
 """
 
+import base64
+import contextlib
 import datetime
 import importlib.util
+import io
+import json
 import sys
 import unittest
+import unittest.mock
+import urllib.error
 from pathlib import Path
 
 # tools/ is not a package; load the module under test by file path so
@@ -465,6 +475,584 @@ class ClassifyPushTest(unittest.TestCase):
             "42-add-data-catalog", "2026-12-23T01:19:54+02:00"
         )
         self.assertEqual(result, (42, datetime.date(2026, 12, 22)))
+
+
+class AdvisoryTest(unittest.TestCase):
+    def test_prints_exactly_one_annotation_line(self):
+        with contextlib.redirect_stdout(io.StringIO()) as stdout:
+            enhancement_factors.advisory("board is missing a field")
+        self.assertEqual(
+            stdout.getvalue(),
+            "::warning title=Enhancement factors::"
+            "board is missing a field\n",
+        )
+
+
+    def test_collapses_embedded_newlines_to_single_spaces(self):
+        with contextlib.redirect_stdout(io.StringIO()) as stdout:
+            enhancement_factors.advisory("line one\nline two")
+        self.assertEqual(
+            stdout.getvalue(),
+            "::warning title=Enhancement factors::line one line two\n",
+        )
+
+
+def _data_url(payload):
+    """A ``data:`` URL serving a JSON payload — urllib reads it locally."""
+    encoded = base64.b64encode(json.dumps(payload).encode("utf-8")).decode(
+        "ascii"
+    )
+    return f"data:application/json;base64,{encoded}"
+
+
+class RealTransportTest(unittest.TestCase):
+    def test_post_sets_the_json_content_type_header(self):
+        with unittest.mock.patch("urllib.request.urlopen") as urlopen:
+            urlopen.return_value = io.BytesIO(b"{}")
+            enhancement_factors.http_post_json(
+                "https://api.example.invalid/graphql",
+                {"Authorization": "Bearer t0ken"},
+                {"query": "query { x }"},
+            )
+        request = urlopen.call_args[0][0]
+        headers = {name.lower(): value for name, value in request.header_items()}
+        self.assertEqual(headers["content-type"], "application/json")
+
+    def test_a_non_2xx_status_raises_api_error_with_status_and_message(self):
+        def raise_404(*args):
+            raise urllib.error.HTTPError(
+                "https://api.example.invalid/issues/42",
+                404,
+                "Not Found",
+                {},
+                io.BytesIO(b'{"message": "Not Found", "errors": []}'),
+            )
+
+        for call in (
+            lambda: enhancement_factors.http_get_json(
+                "https://api.example.invalid/issues/42", {}
+            ),
+            lambda: enhancement_factors.http_post_json(
+                "https://api.example.invalid/graphql", {}, {}
+            ),
+        ):
+            with self.subTest(call=call):
+                with unittest.mock.patch(
+                    "urllib.request.urlopen", side_effect=raise_404
+                ):
+                    with self.assertRaises(
+                        enhancement_factors.ApiError
+                    ) as raised:
+                        call()
+                self.assertIn("404", str(raised.exception))
+                self.assertIn("Not Found", str(raised.exception))
+
+    def test_an_undecodable_body_raises_api_error(self):
+        for call in (
+            lambda: enhancement_factors.http_get_json(
+                "data:text/plain,not-json", {}
+            ),
+            lambda: enhancement_factors.http_post_json(
+                "data:text/plain,not-json", {}, {}
+            ),
+        ):
+            with self.subTest(call=call):
+                with self.assertRaises(enhancement_factors.ApiError):
+                    call()
+
+    def test_a_connection_failure_raises_api_error(self):
+        def refuse(*args):
+            raise urllib.error.URLError(ConnectionRefusedError())
+
+        with unittest.mock.patch("urllib.request.urlopen", side_effect=refuse):
+            with self.assertRaises(enhancement_factors.ApiError):
+                enhancement_factors.http_get_json(
+                    "https://api.example.invalid/", {}
+                )
+
+    def test_a_json_body_decodes_to_the_parsed_value(self):
+        got = enhancement_factors.http_get_json(_data_url({"number": 42}), {})
+        self.assertEqual(got, {"number": 42})
+        posted = enhancement_factors.http_post_json(
+            _data_url({"ok": True}), {}, {}
+        )
+        self.assertEqual(posted, {"ok": True})
+
+
+class _FakePost:
+    """A canned GraphQL transport: serves envelopes in order, records calls."""
+
+    def __init__(self, envelopes=()):
+        self.envelopes = list(envelopes)
+        self.calls = []
+
+    def __call__(self, url, headers, payload):
+        self.calls.append(
+            {"url": url, "headers": dict(headers), "payload": payload}
+        )
+        if not self.envelopes:
+            raise AssertionError("unexpected extra GraphQL call")
+        return self.envelopes.pop(0)
+
+    @property
+    def queries(self):
+        return [call["payload"]["query"] for call in self.calls]
+
+    @property
+    def variables(self):
+        return [call["payload"]["variables"] for call in self.calls]
+
+
+class _FakeGet:
+    """A canned REST transport: serves responses in order, records calls.
+
+    A canned Exception instance is raised rather than returned, so a
+    404 is faked exactly as the real transport reports it.
+    """
+
+    def __init__(self, responses=()):
+        self.responses = list(responses)
+        self.calls = []
+
+    def __call__(self, url, headers):
+        self.calls.append({"url": url, "headers": dict(headers)})
+        if not self.responses:
+            raise AssertionError("unexpected extra REST call")
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    @property
+    def urls(self):
+        return [call["url"] for call in self.calls]
+
+
+def _make_gh(post=None, get=None):
+    """A GitHub client against the fake seams, with test-fixture ids."""
+    return enhancement_factors.GitHub(
+        token="t0ken", owner="dune", repo="hep-metadex", post=post, get=get
+    )
+
+
+class GraphQLClientTest(unittest.TestCase):
+    def test_posts_the_query_and_variables_and_returns_data(self):
+        envelope = {"data": {"viewer": {"login": "dune"}}}
+        post = _FakePost([envelope])
+        gh = _make_gh(post=post)
+        data = gh.graphql("query { viewer { login } }", {"x": 1})
+        self.assertEqual(data, {"viewer": {"login": "dune"}})
+        self.assertEqual(post.calls[0]["url"], "https://api.github.com/graphql")
+        self.assertEqual(
+            post.calls[0]["headers"],
+            {
+                "Authorization": "Bearer t0ken",
+                "Content-Type": "application/json",
+            },
+        )
+        self.assertEqual(
+            post.calls[0]["payload"],
+            {"query": "query { viewer { login } }", "variables": {"x": 1}},
+        )
+
+
+    def test_a_nonempty_errors_list_raises_api_error(self):
+        envelope = {
+            "data": None,
+            "errors": [{"message": "Field 'x' is invalid"}],
+        }
+        post = _FakePost([envelope])
+        gh = _make_gh(post=post)
+        with self.assertRaises(enhancement_factors.ApiError) as raised:
+            gh.graphql("query { x }", {})
+        self.assertIn("Field 'x' is invalid", str(raised.exception))
+
+
+    def test_null_data_raises_api_error(self):
+        post = _FakePost([{"data": None}])
+        gh = _make_gh(post=post)
+        with self.assertRaises(enhancement_factors.ApiError):
+            gh.graphql("query { x }", {})
+
+
+class RestClientTest(unittest.TestCase):
+    def test_gets_the_repo_path_with_auth_and_accept_headers(self):
+        issue = {"number": 42, "node_id": "I_42"}
+        get = _FakeGet([issue])
+        gh = _make_gh(get=get)
+        self.assertEqual(gh.rest("issues/42"), issue)
+        self.assertEqual(
+            get.calls[0]["url"],
+            "https://api.github.com/repos/dune/hep-metadex/issues/42",
+        )
+        self.assertEqual(
+            get.calls[0]["headers"],
+            {
+                "Authorization": "Bearer t0ken",
+                "Accept": "application/vnd.github+json",
+            },
+        )
+
+
+    def test_a_404_from_the_transport_propagates_as_api_error(self):
+        get = _FakeGet([enhancement_factors.ApiError("HTTP 404: Not Found")])
+        gh = _make_gh(get=get)
+        with self.assertRaises(enhancement_factors.ApiError):
+            gh.rest("issues/42")
+
+
+def _field_node(node_id, name):
+    """A ProjectV2Field node — Date, Number, or Text fields."""
+    return {"id": node_id, "name": name}
+
+
+def _select_node(node_id, name, options):
+    """A ProjectV2SingleSelectField node with its option nodes."""
+    return {
+        "id": node_id,
+        "name": name,
+        "options": {
+            "nodes": [
+                {"id": f"{node_id}_opt{i}", "name": option}
+                for i, option in enumerate(options)
+            ]
+        },
+    }
+
+
+def _board_envelope(project_id, field_nodes):
+    """A load_board GraphQL response for a project with these fields."""
+    return {
+        "data": {
+            "organization": {
+                "projectV2": {
+                    "id": project_id,
+                    "fields": {"nodes": field_nodes},
+                }
+            }
+        }
+    }
+
+
+def _full_board_nodes():
+    """A board carrying every expected field and every band option."""
+    return [
+        _field_node("F_TITLE", "Title"),
+        _field_node("F_START", "Start date"),
+        _field_node("F_ESTIMATE", "Estimate days"),
+        _field_node("F_IMPL", "Impl factor"),
+        _field_node("F_DELIVERY", "Delivery factor"),
+        _field_node("F_REVIEW", "Review latency"),
+        _select_node(
+            "F_BAND", "Factor band", list(enhancement_factors.FACTOR_BANDS)
+        ),
+    ]
+
+
+class LoadBoardTest(unittest.TestCase):
+    def test_fills_field_ids_and_option_ids_from_the_project(self):
+        post = _FakePost([_board_envelope("PVT_1", _full_board_nodes())])
+        board = enhancement_factors.load_board(_make_gh(post=post))
+        self.assertEqual(board.project_id, "PVT_1")
+        self.assertEqual(
+            board.field_ids,
+            {
+                "Start date": "F_START",
+                "Estimate days": "F_ESTIMATE",
+                "Impl factor": "F_IMPL",
+                "Delivery factor": "F_DELIVERY",
+                "Review latency": "F_REVIEW",
+                "Factor band": "F_BAND",
+            },
+        )
+        self.assertEqual(
+            board.option_ids,
+            {
+                ("Factor band", "<1x"): "F_BAND_opt0",
+                ("Factor band", "1-2x"): "F_BAND_opt1",
+                ("Factor band", "2-4x"): "F_BAND_opt2",
+                ("Factor band", "4-8x"): "F_BAND_opt3",
+                ("Factor band", "8x+"): "F_BAND_opt4",
+            },
+        )
+        self.assertEqual(board.missing, ())
+        # The query resolves the org's project by login and number.
+        self.assertEqual(
+            post.variables[0], {"login": "dune", "number": 43}
+        )
+
+
+    def test_an_absent_expected_field_lands_in_missing_not_field_ids(self):
+        nodes = [
+            node for node in _full_board_nodes() if node["name"] != "Start date"
+        ]
+        post = _FakePost([_board_envelope("PVT_1", nodes)])
+        board = enhancement_factors.load_board(_make_gh(post=post))
+        self.assertEqual(board.missing, ('field "Start date"',))
+        self.assertNotIn("Start date", board.field_ids)
+        self.assertEqual(len(board.field_ids), 5)
+
+
+    def test_an_absent_band_option_lands_in_missing(self):
+        nodes = _full_board_nodes()
+        nodes[-1] = _select_node(
+            "F_BAND", "Factor band", ["<1x", "1-2x", "2-4x", "4-8x"]
+        )
+        post = _FakePost([_board_envelope("PVT_1", nodes)])
+        board = enhancement_factors.load_board(_make_gh(post=post))
+        self.assertEqual(
+            board.missing, ('option "8x+" on field "Factor band"',)
+        )
+        self.assertNotIn(("Factor band", "8x+"), board.option_ids)
+
+
+    def test_a_missing_factor_band_field_names_only_the_field(self):
+        nodes = [
+            node for node in _full_board_nodes() if node["name"] != "Factor band"
+        ]
+        post = _FakePost([_board_envelope("PVT_1", nodes)])
+        board = enhancement_factors.load_board(_make_gh(post=post))
+        self.assertEqual(board.missing, ('field "Factor band"',))
+
+
+    def test_a_null_project_raises_api_error(self):
+        post = _FakePost(
+            [{"data": {"organization": {"projectV2": None}}}]
+        )
+        with self.assertRaises(enhancement_factors.ApiError):
+            enhancement_factors.load_board(_make_gh(post=post))
+
+
+def _items_page_envelope(nodes, has_next, end_cursor="cursor-1"):
+    """One page of a project's items, as the find_item query returns it."""
+    return {
+        "data": {
+            "node": {
+                "items": {
+                    "pageInfo": {
+                        "hasNextPage": has_next,
+                        "endCursor": end_cursor,
+                    },
+                    "nodes": nodes,
+                }
+            }
+        }
+    }
+
+
+def _issue_item(item_id, number):
+    """An item node whose content is an Issue with this number."""
+    return {"id": item_id, "content": {"number": number}}
+
+
+def _board():
+    """A Board carrying only the project id the item queries need."""
+    return enhancement_factors.Board(
+        project_id="PVT_1", field_ids={}, option_ids={}, missing=()
+    )
+
+
+class FindItemTest(unittest.TestCase):
+    def test_walks_pagination_and_returns_the_matching_item(self):
+        pages = [
+            _items_page_envelope(
+                [_issue_item("ITM_40", 40), _issue_item("ITM_41", 41)],
+                has_next=True,
+                end_cursor="cursor-1",
+            ),
+            _items_page_envelope(
+                [_issue_item("ITM_42", 42)], has_next=False
+            ),
+        ]
+        post = _FakePost(pages)
+        result = enhancement_factors.find_item(
+            _make_gh(post=post), _board(), 42
+        )
+        self.assertEqual(result, "ITM_42")
+        self.assertEqual(post.variables[0]["projectId"], "PVT_1")
+        self.assertIsNone(post.variables[0]["cursor"])
+        self.assertEqual(post.variables[1]["cursor"], "cursor-1")
+
+
+    def test_a_pull_request_item_never_matches(self):
+        pr_item = {"id": "ITM_PR", "content": {}}
+        post = _FakePost(
+            [_items_page_envelope([pr_item], has_next=False)]
+        )
+        result = enhancement_factors.find_item(
+            _make_gh(post=post), _board(), 42
+        )
+        self.assertIsNone(result)
+
+
+    def test_no_match_across_pages_returns_none(self):
+        pages = [
+            _items_page_envelope(
+                [_issue_item("ITM_40", 40)], has_next=True, end_cursor="c1"
+            ),
+            _items_page_envelope(
+                [_issue_item("ITM_41", 41)], has_next=False
+            ),
+        ]
+        post = _FakePost(pages)
+        result = enhancement_factors.find_item(
+            _make_gh(post=post), _board(), 42
+        )
+        self.assertIsNone(result)
+        self.assertEqual(len(post.calls), 2)
+
+
+class EnsureItemTest(unittest.TestCase):
+    def test_an_existing_item_is_returned_with_no_mutation(self):
+        post = _FakePost(
+            [
+                _items_page_envelope(
+                    [_issue_item("ITM_42", 42)], has_next=False
+                )
+            ]
+        )
+        result = enhancement_factors.ensure_item(
+            _make_gh(post=post), _board(), 42, "I_42"
+        )
+        self.assertEqual(result, "ITM_42")
+        self.assertEqual(len(post.calls), 1)
+        self.assertFalse(
+            any("addProjectV2ItemById" in query for query in post.queries)
+        )
+
+
+    def test_a_missing_item_is_added_and_the_new_id_returned(self):
+        post = _FakePost(
+            [
+                _items_page_envelope(
+                    [_issue_item("ITM_40", 40)], has_next=False
+                ),
+                {"data": {"addProjectV2ItemById": {"item": {"id": "ITM_NEW"}}}},
+            ]
+        )
+        result = enhancement_factors.ensure_item(
+            _make_gh(post=post), _board(), 42, "I_42"
+        )
+        self.assertEqual(result, "ITM_NEW")
+        self.assertIn("addProjectV2ItemById", post.queries[1])
+        self.assertEqual(
+            post.variables[1], {"projectId": "PVT_1", "contentId": "I_42"}
+        )
+
+
+class FetchIssueTest(unittest.TestCase):
+    def test_returns_the_issue_record_from_the_issues_path(self):
+        issue = {
+            "number": 42,
+            "node_id": "I_42",
+            "body": "**Estimate:** 2 days unassisted",
+            "closed_at": "2026-12-23T10:00:00Z",
+            "state_reason": "completed",
+        }
+        get = _FakeGet([issue])
+        result = enhancement_factors.fetch_issue(_make_gh(get=get), 42)
+        self.assertEqual(result, issue)
+        self.assertEqual(
+            get.urls,
+            ["https://api.github.com/repos/dune/hep-metadex/issues/42"],
+        )
+
+
+    def test_a_404_raises_api_error(self):
+        get = _FakeGet([enhancement_factors.ApiError("HTTP 404: Not Found")])
+        with self.assertRaises(enhancement_factors.ApiError):
+            enhancement_factors.fetch_issue(_make_gh(get=get), 42)
+
+
+def _pull_record(number, head_ref, created_at, merged_at=None):
+    """A REST pulls record, as GitHub returns it."""
+    return {
+        "number": number,
+        "head": {"ref": head_ref},
+        "created_at": created_at,
+        "merged_at": merged_at,
+    }
+
+
+class FetchPullsTest(unittest.TestCase):
+    PULLS_URL = (
+        "https://api.github.com/repos/dune/hep-metadex/pulls"
+        "?state=all&per_page=100&page=1"
+    )
+
+    def test_maps_records_with_merged_derived_from_merged_at(self):
+        records = [
+            _pull_record(
+                8,
+                "42-apply-add-data-catalog",
+                "2026-12-22T09:00:00Z",
+                "2026-12-24T17:00:00Z",
+            ),
+            _pull_record(9, "43-apply-fix-gate", "2026-12-23T09:00:00Z"),
+        ]
+        get = _FakeGet([records])
+        prs = enhancement_factors.fetch_pulls(_make_gh(get=get))
+        self.assertEqual(
+            prs,
+            [
+                enhancement_factors.PullRequest(
+                    number=8,
+                    head_ref="42-apply-add-data-catalog",
+                    created_at="2026-12-22T09:00:00Z",
+                    merged_at="2026-12-24T17:00:00Z",
+                    merged=True,
+                ),
+                enhancement_factors.PullRequest(
+                    number=9,
+                    head_ref="43-apply-fix-gate",
+                    created_at="2026-12-23T09:00:00Z",
+                    merged_at=None,
+                    merged=False,
+                ),
+            ],
+        )
+        self.assertEqual(get.urls, [self.PULLS_URL])
+
+
+    def test_paginates_while_full_pages_return(self):
+        full_page_1 = [
+            _pull_record(1000 + i, f"p1-{i}", "2026-12-01T09:00:00Z")
+            for i in range(100)
+        ]
+        full_page_2 = [
+            _pull_record(2000 + i, f"p2-{i}", "2026-12-02T09:00:00Z")
+            for i in range(100)
+        ]
+        short_page = [
+            _pull_record(3000 + i, f"p3-{i}", "2026-12-03T09:00:00Z")
+            for i in range(3)
+        ]
+        get = _FakeGet([full_page_1, full_page_2, short_page])
+        prs = enhancement_factors.fetch_pulls(_make_gh(get=get))
+        self.assertEqual(len(prs), 203)
+        self.assertEqual(
+            get.urls,
+            [
+                self.PULLS_URL,
+                self.PULLS_URL.removesuffix("page=1") + "page=2",
+                self.PULLS_URL.removesuffix("page=1") + "page=3",
+            ],
+        )
+
+
+    def test_caps_at_ten_pages(self):
+        pages = [
+            [
+                _pull_record(page * 100 + i, f"p{page}-{i}", "2026-12-01T09:00:00Z")
+                for i in range(100)
+            ]
+            for page in range(10)
+        ]
+        get = _FakeGet(pages)
+        prs = enhancement_factors.fetch_pulls(_make_gh(get=get))
+        self.assertEqual(len(prs), 1000)
+        self.assertEqual(len(get.urls), 10)
+        self.assertTrue(get.urls[-1].endswith("page=10"))
 
 
 if __name__ == "__main__":

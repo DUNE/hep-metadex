@@ -21,8 +21,11 @@ Usage (from the repository root):
 
 import argparse
 import datetime
+import json
 import re
 import sys
+import urllib.error
+import urllib.request
 from typing import NamedTuple
 
 # The estimate's sanity bounds, in days: the rubric's quarter-day floor
@@ -285,6 +288,377 @@ def classify_push(
     if issue_number is None:
         return None
     return (issue_number, utc_date(head_commit_timestamp))
+
+
+def advisory(message: str) -> None:
+    """Print one GitHub Actions warning annotation to stdout.
+
+    The anticipated-failure posture's single channel: one ``::warning``
+    line, titled for this tool, that the maintainer sees on the run —
+    never a gate, never a red exit. Embedded newlines collapse to
+    spaces so the annotation stays a single line.
+    """
+    print(f"::warning title=Enhancement factors::{' '.join(message.split())}")
+
+
+class ApiError(Exception):
+    """A GitHub transport or API failure.
+
+    Everything the caller cannot treat as an anticipated skip — a
+    non-2xx HTTP status, an undecodable body, a GraphQL error payload
+    — raises this one type so the CLI modes advisory-catch a single
+    failure kind. The message stays short and human-readable: the HTTP
+    status and the API's own message text when the response carries
+    one.
+    """
+
+
+def _http_error_message(error) -> str:
+    """Render an HTTP error as ApiError text: status plus API message."""
+    detail = error.reason
+    try:
+        body = json.loads(error.read().decode("utf-8"))
+    except (ValueError, AttributeError):
+        body = None
+    if isinstance(body, dict) and body.get("message"):
+        detail = body["message"]
+    return f"HTTP {error.code}: {detail}"
+
+
+def _decode_json(text: str, url: str):
+    """Parse a response body, raising ApiError when it is not JSON."""
+    try:
+        return json.loads(text)
+    except ValueError as error:
+        raise ApiError(f"invalid JSON from {url}: {error}") from None
+
+
+def http_post_json(url: str, headers: dict, payload: dict) -> dict:
+    """POST a JSON payload and return the parsed JSON response body.
+
+    The real transport — one of the only two places urllib appears —
+    kept separate from ``GitHub`` so tests inject a fake here instead
+    of patching the client. Sets ``Content-Type: application/json`` on
+    top of the caller's headers; any non-2xx status raises ApiError.
+    """
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={**headers, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request) as response:
+            body = response.read().decode("utf-8")
+    except urllib.error.HTTPError as error:
+        raise ApiError(_http_error_message(error)) from None
+    except urllib.error.URLError as error:
+        raise ApiError(f"request failed: {error.reason}") from None
+    return _decode_json(body, url)
+
+
+def http_get_json(url: str, headers: dict) -> object:
+    """GET a URL and return the parsed JSON response body.
+
+    The real transport's read side — with ``http_post_json``, the only
+    two places urllib appears. Any non-2xx status raises ApiError.
+    """
+    request = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(request) as response:
+            body = response.read().decode("utf-8")
+    except urllib.error.HTTPError as error:
+        raise ApiError(_http_error_message(error)) from None
+    except urllib.error.URLError as error:
+        raise ApiError(f"request failed: {error.reason}") from None
+    return _decode_json(body, url)
+
+
+class GitHub:
+    """The GitHub API client: GraphQL plus REST over injectable transports.
+
+    ``post``/``get`` default to the module's real urllib transports;
+    tests inject fakes at this seam so no test touches the network.
+    """
+
+    def __init__(self, token: str, owner: str, repo: str, post=None, get=None):
+        self.token = token
+        self.owner = owner
+        self.repo = repo
+        self._post = http_post_json if post is None else post
+        self._get = http_get_json if get is None else get
+
+    def graphql(self, query: str, variables: dict) -> dict:
+        """Run one GraphQL query and return its ``data`` object.
+
+        Posts to the GraphQL endpoint with the Bearer token; a
+        response carrying a non-empty ``errors`` list or null ``data``
+        is an API failure and raises ApiError.
+        """
+        envelope = self._post(
+            "https://api.github.com/graphql",
+            {
+                "Authorization": f"Bearer {self.token}",
+                "Content-Type": "application/json",
+            },
+            {"query": query, "variables": variables},
+        )
+        errors = envelope.get("errors")
+        if errors:
+            raise ApiError(f"GraphQL API error: {errors[0].get('message')}")
+        data = envelope.get("data")
+        if data is None:
+            raise ApiError("GraphQL response carried no data")
+        return data
+
+    def rest(self, path: str) -> object:
+        """GET one REST path under ``repos/{owner}/{repo}`` and parse it.
+
+        Non-2xx statuses arrive as ApiError from the transport; the
+        caller decides which are anticipated (a missing issue) and
+        advisory-catches them.
+        """
+        return self._get(
+            f"https://api.github.com/repos/{self.owner}/{self.repo}/{path}",
+            {
+                "Authorization": f"Bearer {self.token}",
+                "Accept": "application/vnd.github+json",
+            },
+        )
+
+
+# The DUNE organization's enhancement-factor project board, and the six
+# field names the automation writes: the Start date, the pinned
+# estimate, the three measured values, and the Factor band select.
+BOARD_PROJECT_NUMBER = 43
+FIELD_START_DATE = "Start date"
+FIELD_ESTIMATE_DAYS = "Estimate days"
+FIELD_IMPL_FACTOR = "Impl factor"
+FIELD_DELIVERY_FACTOR = "Delivery factor"
+FIELD_REVIEW_LATENCY = "Review latency"
+FIELD_FACTOR_BAND = "Factor band"
+FIELD_NAMES = (
+    FIELD_START_DATE,
+    FIELD_ESTIMATE_DAYS,
+    FIELD_IMPL_FACTOR,
+    FIELD_DELIVERY_FACTOR,
+    FIELD_REVIEW_LATENCY,
+    FIELD_FACTOR_BAND,
+)
+
+_BOARD_QUERY = """
+query($login: String!, $number: Int!) {
+  organization(login: $login) {
+    projectV2(number: $number) {
+      id
+      fields(first: 20) {
+        nodes {
+          ... on ProjectV2Field {
+            id
+            name
+          }
+          ... on ProjectV2SingleSelectField {
+            id
+            name
+            options(first: 20) {
+              nodes {
+                id
+                name
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+class Board(NamedTuple):
+    """The resolved project board: the ids the write side needs.
+
+    ``field_ids`` maps each expected field name to its ProjectV2 field
+    id; ``option_ids`` maps (field name, option name) pairs — the
+    Factor band options — to their option ids. Anything expected but
+    absent lands in ``missing`` as a human-readable string naming what
+    to create: a missing field or option is a board-configuration gap
+    the caller advisory-names, never an exception.
+    """
+
+    project_id: str
+    field_ids: dict[str, str]
+    option_ids: dict[tuple[str, str], str]
+    missing: tuple[str, ...]
+
+
+def load_board(gh: GitHub) -> Board:
+    """Resolve the board's project id, field ids, and option ids.
+
+    One GraphQL query against the organization's project. A missing
+    project (the board itself is gone) is an ApiError — without it
+    nothing downstream can work — while missing fields and options are
+    recorded in ``Board.missing`` for the caller to advisory-name.
+    """
+    data = gh.graphql(
+        _BOARD_QUERY,
+        {"login": gh.owner, "number": BOARD_PROJECT_NUMBER},
+    )
+    project = data.get("organization", {}).get("projectV2")
+    if project is None:
+        raise ApiError(
+            f"project #{BOARD_PROJECT_NUMBER} not found "
+            f"in the {gh.owner} organization"
+        )
+    nodes = project["fields"]["nodes"]
+    by_name = {node["name"]: node for node in nodes}
+    field_ids = {}
+    missing = []
+    for name in FIELD_NAMES:
+        node = by_name.get(name)
+        if node is None:
+            missing.append(f'field "{name}"')
+        else:
+            field_ids[name] = node["id"]
+    option_ids = {}
+    band_node = by_name.get(FIELD_FACTOR_BAND)
+    # A missing Factor band field subsumes its options: naming the
+    # field is the actionable fix, so its options are not enumerated.
+    if band_node is not None:
+        band_options = {
+            option["name"]: option["id"]
+            for option in band_node["options"]["nodes"]
+        }
+        for band in FACTOR_BANDS:
+            if band in band_options:
+                option_ids[(FIELD_FACTOR_BAND, band)] = band_options[band]
+            else:
+                missing.append(
+                    f'option "{band}" on field "{FIELD_FACTOR_BAND}"'
+                )
+    return Board(
+        project_id=project["id"],
+        field_ids=field_ids,
+        option_ids=option_ids,
+        missing=tuple(missing),
+    )
+
+
+_ITEMS_QUERY = """
+query($projectId: ID!, $cursor: String) {
+  node(id: $projectId) {
+    ... on ProjectV2 {
+      items(first: 100, after: $cursor) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          id
+          content {
+            ... on Issue {
+              number
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def find_item(gh: GitHub, board: Board, issue_number: int) -> str | None:
+    """Return the board item id for the issue, or None when absent.
+
+    Walks the project's items a page at a time. Only Issue content can
+    match: the query selects ``number`` through an Issue-only fragment,
+    so a pull-request or draft item simply carries no number to
+    compare.
+    """
+    cursor = None
+    while True:
+        data = gh.graphql(
+            _ITEMS_QUERY,
+            {"projectId": board.project_id, "cursor": cursor},
+        )
+        items = data["node"]["items"]
+        for node in items["nodes"]:
+            content = node.get("content")
+            if content is not None and content.get("number") == issue_number:
+                return node["id"]
+        page_info = items["pageInfo"]
+        if not page_info["hasNextPage"]:
+            return None
+        cursor = page_info["endCursor"]
+
+
+_ADD_ITEM_MUTATION = """
+mutation($projectId: ID!, $contentId: ID!) {
+  addProjectV2ItemById(input: {projectId: $projectId, contentId: $contentId}) {
+    item {
+      id
+    }
+  }
+}
+"""
+
+
+def ensure_item(
+    gh: GitHub, board: Board, issue_number: int, issue_node_id: str
+) -> str:
+    """Return the issue's board item id, adding the item when missing.
+
+    Additive-only: an existing item is returned untouched — no
+    mutation is issued — and a missing one is added. Nothing is ever
+    removed.
+    """
+    existing = find_item(gh, board, issue_number)
+    if existing is not None:
+        return existing
+    data = gh.graphql(
+        _ADD_ITEM_MUTATION,
+        {"projectId": board.project_id, "contentId": issue_node_id},
+    )
+    return data["addProjectV2ItemById"]["item"]["id"]
+
+
+def fetch_issue(gh: GitHub, number: int) -> dict:
+    """Fetch one issue's REST record.
+
+    The compute mode reads the pinned estimate from ``body``, the
+    close timestamps, and the ``not_planned`` reason from this record.
+    A 404 arrives as ApiError from the transport for the caller to
+    advisory-catch.
+    """
+    return gh.rest(f"issues/{number}")
+
+
+def fetch_pulls(gh: GitHub) -> list[PullRequest]:
+    """Fetch every pull request, mapped to PullRequest records.
+
+    Pages ``pulls?state=all&per_page=100`` while full pages return,
+    capped at ten pages — a thousand PRs is far beyond the changes this
+    board tracks, and the cap keeps a pathological loop from running
+    away. ``merged`` derives from ``merged_at``: a PR that closed
+    unmerged never measures.
+    """
+    prs = []
+    for page in range(1, 11):
+        records = gh.rest(f"pulls?state=all&per_page=100&page={page}")
+        prs.extend(
+            PullRequest(
+                number=record["number"],
+                head_ref=record["head"]["ref"],
+                created_at=record["created_at"],
+                merged_at=record.get("merged_at"),
+                merged=bool(record.get("merged_at")),
+            )
+            for record in records
+        )
+        if len(records) < 100:
+            break
+    return prs
 
 
 def run_start(args: argparse.Namespace) -> int:
