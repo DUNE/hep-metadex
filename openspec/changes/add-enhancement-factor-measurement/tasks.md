@@ -26,10 +26,10 @@
 
 ## 3. Workflows (.github/workflows/, repo-local — never kit)
 
-- [ ] 3.1 Create `enhancement-factors-start.yml` (design D4): `on: push` with `branches-ignore: [main]`, checkout at the unified pin `actions/checkout@v7` (ADR-0011), the DUNE-org action-policy header comment, minimal permissions, per-ref concurrency with `cancel-in-progress: true`, and the push's ref plus head-commit timestamp env-carried into the tool's `start` mode
-- [ ] 3.2 Create `enhancement-factors.yml` (design D5): `on: issues: [closed]` plus the weekly `schedule` cron, checkout at the unified pin, the DUNE-policy header, minimal permissions, and the close context env-carried into the tool's `compute` mode with the schedule running `sweep`
-- [ ] 3.3 Wire both workflows to consume `PROJECTS_PAT` as `GH_TOKEN` — never `GITHUB_TOKEN` — per ADR-0019 (design D7)
-- [ ] 3.4 Scratch-verify the wiring (design D8; discard scratch artifacts afterward): without the secret, runs advisory-skip green; with the secret but no board fields, the advisory names the missing field; a push to a non-matching ref no-ops green
+- [x] 3.1 Create `enhancement-factors-start.yml` (design D4): `on: push` with `branches-ignore: [main]`, checkout at the unified pin `actions/checkout@v7` (ADR-0011), the DUNE-org action-policy header comment, minimal permissions, per-ref concurrency with `cancel-in-progress: true`, and the push's ref plus head-commit timestamp env-carried into the tool's `start` mode
+- [x] 3.2 Create `enhancement-factors.yml` (design D5): `on: issues: [closed]` plus the weekly `schedule` cron, checkout at the unified pin, the DUNE-policy header, minimal permissions, and the close context env-carried into the tool's `compute` mode with the schedule running `sweep`
+- [x] 3.3 Wire both workflows to consume `PROJECTS_PAT` as `GH_TOKEN` — never `GITHUB_TOKEN` — per ADR-0019 (design D7)
+- [x] 3.4 Scratch-verify the wiring (design D8; discard scratch artifacts afterward): without the secret, runs advisory-skip green; with the secret but no board fields, the advisory names the missing field; a push to a non-matching ref no-ops green
 
 ## 4. Documentation and glossary
 

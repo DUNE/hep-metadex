@@ -1,0 +1,58 @@
+name: Enhancement factor start
+
+on:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  # Reading the tree for the checkout that runs the tool; every GitHub
+  # API call runs as the PROJECTS_PAT secret (ADR-0019), because
+  # GITHUB_TOKEN is repository-scoped and cannot access Projects.
+  contents: read
+
+# Repo-local maintainer automation — never part of the workflow scaffolding
+# adopters copy (the divergence manifest records this row). Per the DUNE
+# organization's Actions policy, only actions owned by DUNE, created by
+# GitHub, or on the org allowlist may be used: this workflow uses
+# actions/checkout plus the runner's preinstalled python3, nothing else
+# (the same constraint agent-pin-gate.yml and kit-reminder.yml record).
+# Re-evaluate after any hosting move.
+
+# A new push to the same branch supersedes the run in flight: only the
+# latest push is worth recording a Start from, and runs cannot
+# interleave their only-if-empty writes.
+concurrency:
+  group: enhancement-factors-start-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record-start:
+    name: record Start on the first push to an issue branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Record the change's Start date
+        env:
+          # The secret travels by env and is presented to the tool as
+          # its token; a fork-triggered run never receives repository
+          # secrets, and the tool advisory-skips green without it.
+          GH_TOKEN: ${{ secrets.PROJECTS_PAT }}
+          # Event values reach the tool only through env — never
+          # inline ${{ }} in the run block below.
+          EF_REF: ${{ github.ref }}
+          EF_HEAD_TIMESTAMP: ${{ github.event.head_commit.timestamp }}
+        run: |
+          # Advisory-only automation: every path exits green, and the
+          # check must never be made required in branch protection.
+          # A push payload without a head commit (a branch deletion)
+          # has no Start to record; a ref that is not an issue branch
+          # no-ops inside the tool.
+          if [ -z "${EF_HEAD_TIMESTAMP:-}" ]; then
+            echo "no head commit in the push payload; nothing to record"
+            exit 0
+          fi
+          python3 tools/enhancement_factors.py start \
+            --ref "$EF_REF" \
+            --timestamp "$EF_HEAD_TIMESTAMP"
