@@ -23,6 +23,7 @@ import argparse
 import datetime
 import re
 import sys
+from typing import NamedTuple
 
 # The estimate's sanity bounds, in days: the rubric's quarter-day floor
 # and a ceiling that keeps absurd labels out of the yardstick.
@@ -41,6 +42,12 @@ FACTOR_BANDS = ("<1x", "1-2x", "2-4x", "4-8x", "8x+")
 # The pinned estimate label: bold `**Estimate:**`, a decimal number, the
 # literal words `days unassisted` — exact and case-sensitive.
 _ESTIMATE_LABEL = re.compile(r"\*\*Estimate:\*\* (\d+(?:\.\d+)?) days unassisted")
+
+# The pinned issue-branch shape: a leading issue number, a hyphen, a
+# slug of lowercase alphanumerics and hyphens. The negative lookahead
+# excludes the apply phase's `<issue>-apply-<change>` branches — those
+# are the implementation PR's head, not the change's issue branch.
+_ISSUE_BRANCH = re.compile(r"^([0-9]+)-(?!apply-)[a-z0-9][a-z0-9-]*$")
 
 
 def parse_estimate(body: str) -> tuple[float | None, str]:
@@ -149,6 +156,135 @@ def rounded(value: float) -> float:
     cap, and band always agree.
     """
     return round(value, 2)
+
+
+class PullRequest(NamedTuple):
+    """A pull request's board-relevant fields, as the GraphQL layer reads them.
+
+    Timestamps stay ISO-8601 strings so the record is a plain data
+    carrier; the derivation core reduces them via ``utc_date``.
+    ``merged_at`` is None for a PR that closed unmerged (and is kept
+    optional even on merged PRs so a thin I/O layer cannot crash the
+    derivations by omitting it).
+    """
+
+    number: int
+    head_ref: str
+    created_at: str
+    merged_at: str | None
+    merged: bool
+
+
+def select_impl_pr(prs, issue_number: int) -> PullRequest | None:
+    """Return the change's implementation PR: the earliest-opened merged apply PR.
+
+    The implementation PR's head branch is the apply phase's
+    ``<issue>-apply-<change>`` branch; the planning PR (head
+    ``<issue>-<change>``) is never a lifecycle boundary. An apply PR
+    that closed unmerged never measures, so only merged apply PRs are
+    candidates, and the earliest opened among them wins. Returns None
+    when no apply PR merged.
+    """
+    prefix = f"{issue_number}-apply-"
+    candidates = [
+        pr for pr in prs if pr.head_ref.startswith(prefix) and pr.merged
+    ]
+    if not candidates:
+        return None
+    # Parse before ordering: ISO-8601 strings with differing offsets do
+    # not sort lexicographically, aware datetimes do.
+    return min(
+        candidates,
+        key=lambda pr: datetime.datetime.fromisoformat(pr.created_at),
+    )
+
+
+def is_not_planned(state_reason: str | None) -> bool:
+    """True iff the issue closed with the ``not_planned`` reason.
+
+    The compute mode's skip predicate: an issue closed as not planned
+    was never delivered with the assistance being measured, so its
+    factor fields are advisory-skipped rather than written.
+    """
+    return state_reason == "not_planned"
+
+
+def derive_metrics(
+    estimate: float,
+    start: datetime.date,
+    impl_pr: PullRequest | None,
+    closed: datetime.date,
+) -> dict[str, float | str | None]:
+    """Derive one closed change's five board values.
+
+    Each metric resolves independently: a missing implementation PR
+    (or merge timestamp) nulls only the impl-side fields — the
+    delivery factor always measures. Factors round to the stored
+    two-decimal precision before capping and banding, so the board's
+    number, cap, and band always agree; review latency stays raw
+    working days, never capped and never banded.
+    """
+    if impl_pr is None:
+        impl_factor = None
+    else:
+        impl_factor = apply_cap(
+            rounded(
+                estimate / duration_days(start, utc_date(impl_pr.created_at))
+            )
+        )
+    delivery_factor = apply_cap(
+        rounded(estimate / duration_days(start, closed))
+    )
+    if impl_pr is None or impl_pr.merged_at is None:
+        review_latency = None
+    else:
+        review_latency = rounded(
+            duration_days(
+                utc_date(impl_pr.created_at), utc_date(impl_pr.merged_at)
+            )
+        )
+    band = None if impl_factor is None else factor_band(impl_factor)
+    return {
+        "estimate_days": estimate,
+        "impl_factor": impl_factor,
+        "delivery_factor": delivery_factor,
+        "review_latency": review_latency,
+        "factor_band": band,
+    }
+
+
+def classify_ref(ref: str) -> int | None:
+    """Classify a pushed ref as a change's issue branch, or None.
+
+    Accepts a full ref (``refs/heads/42-add-data-catalog``) or a bare
+    branch name: an optional ``refs/heads/`` prefix is stripped, then
+    only the pinned issue-branch shape classifies — a leading issue
+    number and a lowercase alphanumeric slug. The apply phase's
+    branches are excluded by the pattern's negative lookahead: pushes
+    to ``<issue>-apply-<change>`` are implementation work and never
+    record a Start.
+    """
+    branch = ref.removeprefix("refs/heads/")
+    match = _ISSUE_BRANCH.match(branch)
+    if match is None:
+        return None
+    return int(match.group(1))
+
+
+def classify_push(
+    ref: str, head_commit_timestamp: str
+) -> tuple[int, datetime.date] | None:
+    """The start mode's pure core: classify a push into its Start record.
+
+    Returns None when the pushed ref is not a change's issue branch —
+    the caller then records nothing. Otherwise the pair is the branch's
+    issue number and the head commit's UTC calendar date: the change's
+    Start.
+    """
+    issue_number = classify_ref(ref)
+    if issue_number is None:
+        return None
+    return (issue_number, utc_date(head_commit_timestamp))
 
 
 def run_start(args: argparse.Namespace) -> int:

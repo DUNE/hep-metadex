@@ -13,8 +13,8 @@
 
 - [x] 1.1 Scaffold `tools/enhancement_factors.py` (three modes: `start`, `compute`, `sweep`; pure compute core over a thin GraphQL I/O layer, design D3) and `tools/enhancement_factors_test.py`; write failing unit tests for the estimate parse (design D2, D5): the pinned `**Estimate:** N days unassisted` label, first match in the body, decimal in 0.25 steps, 0.25–100 sanity bounds, and an absent label yielding the skip sentinel
 - [x] 1.2 Red → green: working-day math (design D2) — UTC date reduction, half-open Monday–Friday counting (`[start, end)`), the 0.25 floor, the 16 cap, and factor banding with capped values landing in `8x+`; cover same-day, Friday→Monday, weekend-spanning, and multi-week spans
-- [ ] 1.3 Red → green: metric derivations (design D1) — impl factor, delivery factor, and review latency from boundaries; the earliest-merged `<issue>-apply-*` tiebreak with the closed-unmerged fallthrough; each metric resolving independently; the `not planned` exclusion
-- [ ] 1.4 Red → green: branch classification (design D4) — the issue-branch regex `^[0-9]+-(?!apply-)[a-z0-9][a-z0-9-]*$` accepting planning branches and rejecting apply branches and non-branch refs, plus head-commit timestamp → UTC date extraction
+- [x] 1.3 Red → green: metric derivations (design D1) — impl factor, delivery factor, and review latency from boundaries; the earliest-merged `<issue>-apply-*` tiebreak with the closed-unmerged fallthrough; each metric resolving independently; the `not planned` exclusion
+- [x] 1.4 Red → green: branch classification (design D4) — the issue-branch regex `^[0-9]+-(?!apply-)[a-z0-9][a-z0-9-]*$` accepting planning branches and rejecting apply branches and non-branch refs, plus head-commit timestamp → UTC date extraction
 
 ## 2. Compute tool — GraphQL I/O layer
 
