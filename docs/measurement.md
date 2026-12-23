@@ -114,8 +114,9 @@ branch never join the board by automation and are never measured.
 
 - **Per-iteration medians over per-issue values.** An outlier cannot move a
   median; a single 16x quarter should not read as a regime change. On the
-  board, "iteration" means the Closed-field bucket — issues grouped by the
-  month they closed; there is no Iteration field to maintain.
+  board, "iteration" means the close-month bucket — group the per-issue
+  values by the month the changes closed, in a table view sorted by
+  `Closed`; there is no Iteration field to maintain.
 - **Bands over raw numbers.** The band distribution is the trend shape;
   individual factors are context, not verdicts.
 - **Read review latency alongside the factors.** A falling delivery factor
@@ -168,9 +169,15 @@ Planning → Issue fields):
 Do **not** create a Target date field — the estimate is an explicit number,
 not a date.
 
-**Insights** — configure two charts: average Impl factor grouped by the
-existing Closed field (the time axis; no Iteration field), and a count of
-issues per Factor band.
+**Insights** — configure two charts (GitHub's chart X-axis offers no date
+fields and its Time axis counts items only, so the average itself is read
+from the board, not charted): completed changes over the `Time` axis —
+Layout Column, X-axis `Time`, Y-axis `Count of items`, filter
+`is:issue reason:completed`, date range widened — and a count of issues
+per Factor band. The average-factor trend is read from a table view
+sorted by `Closed` with the `Impl factor` column: the per-issue values
+are the trend data, and the per-iteration medians above are computed
+from them.
 
 **Credential** — the workflows write to Projects as the `PROJECTS_PAT`
 repository secret, shared with the project-inheritance workflow and never
@@ -204,7 +211,7 @@ The measurement terms are glossed in the [domain glossary](../glossary/domain.md
 - **Unassisted baseline estimate** — the fixed yardstick: the maintainer's
   estimate of the unassisted duration, recorded at filing, never revised.
 - **Impl factor** — estimate ÷ working days Start → implementation PR
-  opening; the build-speed number the band and Insights key on.
+  opening; the build-speed number the Factor band keys on.
 - **Delivery factor** — estimate ÷ working days Start → issue close; the
   delivered-value number including review latency.
 - **Review latency** — working days between the implementation PR opening and

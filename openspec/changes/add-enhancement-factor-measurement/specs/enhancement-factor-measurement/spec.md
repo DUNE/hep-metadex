@@ -234,14 +234,14 @@ Then glossary/domain.md defines the term with use-when and avoid guidance
 ```
 
 ### Requirement: Insights chart the trend over closed dates
-The board's Insights SHALL chart the average impl factor over a time axis grouped by the board's existing Closed field — no Iteration field is created — and SHALL count issues per factor band.
+The board's Insights SHALL chart completed changes over its `Time` axis — no Iteration field is created — and SHALL count issues per factor band. The charts cannot aggregate a number field over time, so the average-factor trend is read from the board's per-issue Impl factor values, under the measurement document's interpretation guidance.
 
 #### Scenario: The maintainer reads the trend
 
 ```gherkin
 Given a board carrying measured changes
 When the maintainer opens Insights
-Then the average impl factor is charted over the Closed-field time axis
+Then completed changes are charted over the Time axis
 And issue counts appear per factor band
 ```
 
