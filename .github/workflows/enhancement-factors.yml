@@ -1,0 +1,62 @@
+name: Enhancement factors
+
+on:
+  issues:
+    types: [closed]
+  schedule:
+    # Weekly reconciliation, Mondays 06:00 UTC.
+    - cron: "0 6 * * 1"
+
+permissions:
+  # Reading the tree for the checkout that runs the tool; every GitHub
+  # API call runs as the PROJECTS_PAT secret (ADR-0019), because
+  # GITHUB_TOKEN is repository-scoped and cannot access Projects.
+  contents: read
+
+# Repo-local maintainer automation — never part of the workflow scaffolding
+# adopters copy (the divergence manifest records this row). Per the DUNE
+# organization's Actions policy, only actions owned by DUNE, created by
+# GitHub, or on the org allowlist may be used: this workflow uses
+# actions/checkout plus the runner's preinstalled python3, nothing else
+# (the same constraint agent-pin-gate.yml and kit-reminder.yml record).
+# Re-evaluate after any hosting move.
+
+# Close events and the weekly sweep share one group and queue rather
+# than cancel: a close's computation is never worth aborting for the
+# sweep behind it, and both are idempotent on the board.
+concurrency:
+  group: enhancement-factors
+  cancel-in-progress: false
+
+jobs:
+  metrics:
+    name: compute and write the enhancement metrics
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Compute the closed issue's metrics
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ secrets.PROJECTS_PAT }}
+          # Event values reach the tool only through env — never
+          # inline ${{ }} in the run block below.
+          EF_ISSUE: ${{ github.event.issue.number }}
+        run: |
+          # Advisory-only automation: every path exits green, and the
+          # check must never be made required in branch protection.
+          # A closed issue with no estimate label advisory-skips
+          # without values, exactly as designed.
+          python3 tools/enhancement_factors.py compute --issue "$EF_ISSUE"
+
+      - name: Run the weekly reconciliation sweep
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.PROJECTS_PAT }}
+        run: |
+          # Backfills anything a close event missed — including Start
+          # dates the push trigger never recorded — with per-issue
+          # isolation: one issue's failure advisories and the loop
+          # continues.
+          python3 tools/enhancement_factors.py sweep
