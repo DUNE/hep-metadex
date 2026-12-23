@@ -22,7 +22,7 @@
 - [x] 2.2 Field and option resolution by name against project #43's constants (design D6): a missing field or option draws an advisory naming exactly what to create and exits 0
 - [x] 2.3 Item membership (design D6): resolve the issue's board item, add it if absent (additive-only), mirroring the Start setter's ensure-membership rule
 - [x] 2.4 Writes (design D5, D6): Start only-if-empty; number fields rounded to two decimals; the date field; the Factor band option; and the Start backfill from the branch's earliest commit via the commits API (count, last page, earliest committer date)
-- [ ] 2.5 Advisory surface (design D8): every anticipated skip and failure path exits 0 with a `::warning` annotation — missing estimate, missing credential, missing fields, unresolvable boundaries, `not planned` closures
+- [x] 2.5 Advisory surface (design D8): every anticipated skip and failure path exits 0 with a `::warning` annotation — missing estimate, missing credential, missing fields, unresolvable boundaries, `not planned` closures
 
 ## 3. Workflows (.github/workflows/, repo-local — never kit)
 

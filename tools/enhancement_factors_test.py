@@ -15,19 +15,25 @@ metric writes, and the sweep's earliest-commit, issue-branch, and
 closed-unmeasured lookups. I/O tests inject fake transports at the
 client's constructor seam and point the real transports at ``data:``
 URLs or a patched urlopen, so no test touches the network. The CLI
-modes are later batches and are deliberately not exercised here.
+modes are exercised end to end: the handlers construct their client
+from a patched environment, the module-level transports are faked, and
+every drive through main() asserts exit codes, annotations, log lines,
+and the requests received — so the advisory-only posture (every
+anticipated path exits green) is pinned per path.
 
 Run from the repository root:
 
     uv run python -m unittest discover -s tools -p "*_test.py"
 """
 
+import argparse
 import base64
 import contextlib
 import datetime
 import importlib.util
 import io
 import json
+import os
 import sys
 import unittest
 import unittest.mock
@@ -1578,6 +1584,662 @@ class ListOpenMeasurementsTest(unittest.TestCase):
             _make_gh(post=post), _board()
         )
         self.assertEqual(result, [42, 45])
+
+
+# --- CLI modes: env-based construction and the three handlers -------------
+#
+# The handlers build their own GitHub client from the environment, so
+# these tests patch the module-level transports (the client binds them
+# at construction) and drive main() exactly as the workflows do,
+# asserting exit codes, ::warning annotations, log lines, and the
+# requests the fakes received. Empty fakes double as "no call may
+# happen" sentinels: any transport use fails the test.
+
+
+def _drive(argv, environ, post=None, get=None):
+    """Run main(argv) under a patched env and transports; (exit, stdout)."""
+    out = io.StringIO()
+    with unittest.mock.patch.dict(os.environ, environ, clear=True):
+        with contextlib.redirect_stdout(out):
+            with unittest.mock.patch.object(
+                enhancement_factors, "http_post_json", post or _FakePost()
+            ), unittest.mock.patch.object(
+                enhancement_factors, "http_get_json", get or _FakeGet()
+            ):
+                code = enhancement_factors.main(argv)
+    return code, out.getvalue()
+
+
+def _env(**extra):
+    """The handlers' usual environment: a token and a repository."""
+    environ = {"GH_TOKEN": "t0ken", "GITHUB_REPOSITORY": "dune/hep-metadex"}
+    environ.update(extra)
+    return environ
+
+
+def _no_env(**extra):
+    """An environment with the given keys and nothing else."""
+    environ = {}
+    environ.update(extra)
+    return environ
+
+
+def _issue_record(number, *, body="", closed_at=None, state_reason=None):
+    """A REST issue record as fetch_issue returns it."""
+    return {
+        "number": number,
+        "node_id": f"I_{number}",
+        "body": body,
+        "closed_at": closed_at,
+        "state_reason": state_reason,
+    }
+
+
+def _add_item_envelope(item_id):
+    """A successful addProjectV2ItemById GraphQL response."""
+    return {"data": {"addProjectV2ItemById": {"item": {"id": item_id}}}}
+
+
+def _empty_items_envelope():
+    """One items page carrying no nodes and no next page."""
+    return _items_page_envelope([], has_next=False)
+
+
+class GithubFromEnvTest(unittest.TestCase):
+    def test_flags_override_the_environment(self):
+        args = argparse.Namespace(owner="other", repo="elsewhere")
+        with unittest.mock.patch.dict(
+            os.environ, _env(), clear=True
+        ), contextlib.redirect_stdout(io.StringIO()):
+            gh = enhancement_factors.github_from_env(args)
+        self.assertEqual((gh.owner, gh.repo, gh.token), ("other", "elsewhere", "t0ken"))
+
+    def test_the_repository_environment_splits_owner_and_repo(self):
+        args = argparse.Namespace(owner=None, repo=None)
+        with unittest.mock.patch.dict(
+            os.environ, _env(), clear=True
+        ), contextlib.redirect_stdout(io.StringIO()):
+            gh = enhancement_factors.github_from_env(args)
+        self.assertEqual((gh.owner, gh.repo), ("dune", "hep-metadex"))
+
+    def test_a_missing_token_draws_the_credential_advisory(self):
+        args = argparse.Namespace(owner=None, repo=None)
+        environ = _no_env(GITHUB_REPOSITORY="dune/hep-metadex")
+        out = io.StringIO()
+        with unittest.mock.patch.dict(
+            os.environ, environ, clear=True
+        ), contextlib.redirect_stdout(out):
+            gh = enhancement_factors.github_from_env(args)
+        self.assertIsNone(gh)
+        self.assertIn("::warning", out.getvalue())
+        self.assertIn("PROJECTS_PAT", out.getvalue())
+
+    def test_no_repository_context_draws_an_advisory(self):
+        args = argparse.Namespace(owner=None, repo=None)
+        out = io.StringIO()
+        with unittest.mock.patch.dict(
+            os.environ, _no_env(GH_TOKEN="t0ken"), clear=True
+        ), contextlib.redirect_stdout(out):
+            gh = enhancement_factors.github_from_env(args)
+        self.assertIsNone(gh)
+        self.assertIn("::warning", out.getvalue())
+        self.assertIn("--owner", out.getvalue())
+
+
+class RunStartTest(unittest.TestCase):
+    def test_a_non_issue_ref_exits_silently_without_any_call(self):
+        for ref in ("refs/heads/main", "refs/heads/42-apply-add-data-catalog"):
+            with self.subTest(ref=ref):
+                post, get = _FakePost(), _FakeGet()
+                code, out = _drive(
+                    ["start", "--ref", ref, "--timestamp", "2026-12-23T10:00:00Z"],
+                    _env(),
+                    post=post,
+                    get=get,
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(out, "")
+                self.assertEqual(post.calls, [])
+                self.assertEqual(get.calls, [])
+
+    def test_a_missing_credential_draws_the_pat_advisory(self):
+        code, out = _drive(
+            [
+                "start",
+                "--ref",
+                "refs/heads/42-add-data-catalog",
+                "--timestamp",
+                "2026-12-23T10:00:00Z",
+            ],
+            _no_env(GITHUB_REPOSITORY="dune/hep-metadex"),
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("::warning", out)
+        self.assertIn("PROJECTS_PAT", out)
+
+    def test_a_missing_start_date_field_draws_the_field_advisory(self):
+        nodes = [
+            node
+            for node in _full_board_nodes()
+            if node["name"] != "Start date"
+        ]
+        post = _FakePost([_board_envelope("PVT_1", nodes)])
+        code, out = _drive(
+            [
+                "start",
+                "--ref",
+                "refs/heads/42-add-data-catalog",
+                "--timestamp",
+                "2026-12-23T10:00:00Z",
+            ],
+            _env(),
+            post=post,
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("::warning", out)
+        self.assertIn("Start date", out)
+
+    def test_a_first_push_records_the_start_date(self):
+        post = _FakePost(
+            [
+                _board_envelope("PVT_1", _full_board_nodes()),
+                _empty_items_envelope(),
+                _add_item_envelope("ITM_42"),
+                _item_fields_envelope([]),
+                _mutation_envelope("ITM_42"),
+            ]
+        )
+        get = _FakeGet([_issue_record(42)])
+        code, out = _drive(
+            [
+                "start",
+                "--ref",
+                "refs/heads/42-add-data-catalog",
+                "--timestamp",
+                "2026-12-23T10:00:00Z",
+            ],
+            _env(),
+            post=post,
+            get=get,
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("Start recorded for issue #42: 2026-12-23", out)
+        self.assertEqual(
+            post.variables[-1],
+            {
+                "projectId": "PVT_1",
+                "itemId": "ITM_42",
+                "fieldId": "F_START",
+                "value": {"date": "2026-12-23"},
+            },
+        )
+
+    def test_a_later_push_leaves_an_existing_start_unchanged(self):
+        post = _FakePost(
+            [
+                _board_envelope("PVT_1", _full_board_nodes()),
+                _empty_items_envelope(),
+                _add_item_envelope("ITM_42"),
+                _item_fields_envelope([_date_value("Start date", "2026-12-20")]),
+            ]
+        )
+        get = _FakeGet([_issue_record(42)])
+        code, out = _drive(
+            [
+                "start",
+                "--ref",
+                "refs/heads/42-add-data-catalog",
+                "--timestamp",
+                "2026-12-23T10:00:00Z",
+            ],
+            _env(),
+            post=post,
+            get=get,
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("Start already set for issue #42", out)
+        self.assertFalse(
+            any("updateProjectV2ItemFieldValue" in q for q in post.queries)
+        )
+
+
+class RunComputeTest(unittest.TestCase):
+    def test_a_missing_credential_draws_the_pat_advisory(self):
+        code, out = _drive(
+            ["compute", "--issue", "42"],
+            _no_env(GITHUB_REPOSITORY="dune/hep-metadex"),
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("::warning", out)
+        self.assertIn("PROJECTS_PAT", out)
+
+    def test_a_404_issue_draws_the_advisory_naming_the_number(self):
+        post = _FakePost([_board_envelope("PVT_1", _full_board_nodes())])
+        get = _FakeGet([enhancement_factors.ApiError("HTTP 404: Not Found")])
+        code, out = _drive(
+            ["compute", "--issue", "42"], _env(), post=post, get=get
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("::warning", out)
+        self.assertIn("#42", out)
+
+    def test_an_open_issue_draws_the_not_closed_advisory(self):
+        post = _FakePost([_board_envelope("PVT_1", _full_board_nodes())])
+        get = _FakeGet([_issue_record(42)])
+        code, out = _drive(
+            ["compute", "--issue", "42"], _env(), post=post, get=get
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("not closed", out)
+        self.assertFalse(
+            any("updateProjectV2ItemFieldValue" in q for q in post.queries)
+        )
+
+    def test_a_not_planned_closure_writes_nothing(self):
+        post = _FakePost([_board_envelope("PVT_1", _full_board_nodes())])
+        get = _FakeGet(
+            [
+                _issue_record(
+                    42,
+                    closed_at="2026-12-23T18:00:00Z",
+                    state_reason="not_planned",
+                )
+            ]
+        )
+        code, out = _drive(
+            ["compute", "--issue", "42"], _env(), post=post, get=get
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("not planned", out)
+        self.assertFalse(
+            any("updateProjectV2ItemFieldValue" in q for q in post.queries)
+        )
+
+    def test_a_missing_estimate_label_writes_nothing(self):
+        post = _FakePost([_board_envelope("PVT_1", _full_board_nodes())])
+        get = _FakeGet(
+            [
+                _issue_record(
+                    42,
+                    body="no label here",
+                    closed_at="2026-12-23T18:00:00Z",
+                    state_reason="completed",
+                )
+            ]
+        )
+        code, out = _drive(
+            ["compute", "--issue", "42"], _env(), post=post, get=get
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("estimate", out)
+        self.assertIn("::warning", out)
+        self.assertFalse(
+            any("updateProjectV2ItemFieldValue" in q for q in post.queries)
+        )
+
+    def test_missing_board_fields_draw_one_advisory_naming_every_gap(self):
+        nodes = [
+            node
+            for node in _full_board_nodes()
+            if node["name"] not in ("Start date", "Impl factor")
+        ]
+        post = _FakePost([_board_envelope("PVT_1", nodes)])
+        get = _FakeGet()
+        code, out = _drive(
+            ["compute", "--issue", "42"], _env(), post=post, get=get
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("::warning", out)
+        self.assertIn("Start date", out)
+        self.assertIn("Impl factor", out)
+        self.assertEqual(get.calls, [])
+
+    def test_a_closed_change_with_everything_writes_all_five_values(self):
+        post = _FakePost(
+            [
+                _board_envelope("PVT_1", _full_board_nodes()),
+                _empty_items_envelope(),
+                _add_item_envelope("ITM_42"),
+                _item_fields_envelope(
+                    [_date_value("Start date", "2026-12-21")]
+                ),
+                _mutation_envelope("ITM_42"),
+                _mutation_envelope("ITM_42"),
+                _mutation_envelope("ITM_42"),
+                _mutation_envelope("ITM_42"),
+                _mutation_envelope("ITM_42"),
+            ]
+        )
+        get = _FakeGet(
+            [
+                _issue_record(
+                    42,
+                    body="**Estimate:** 4 days unassisted",
+                    closed_at="2026-12-23T18:00:00Z",
+                    state_reason="completed",
+                ),
+                [
+                    _pull_record(
+                        101,
+                        "42-apply-add-data-catalog",
+                        "2026-12-22T10:00:00Z",
+                        merged_at="2026-12-24T10:00:00Z",
+                    )
+                ],
+            ]
+        )
+        code, out = _drive(
+            ["compute", "--issue", "42"], _env(), post=post, get=get
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("metrics written for issue #42", out)
+        self.assertEqual(
+            post.variables[-5:],
+            [
+                {
+                    "projectId": "PVT_1",
+                    "itemId": "ITM_42",
+                    "fieldId": "F_ESTIMATE",
+                    "value": {"number": 4.0},
+                },
+                {
+                    "projectId": "PVT_1",
+                    "itemId": "ITM_42",
+                    "fieldId": "F_IMPL",
+                    "value": {"number": 4.0},
+                },
+                {
+                    "projectId": "PVT_1",
+                    "itemId": "ITM_42",
+                    "fieldId": "F_DELIVERY",
+                    "value": {"number": 2.0},
+                },
+                {
+                    "projectId": "PVT_1",
+                    "itemId": "ITM_42",
+                    "fieldId": "F_REVIEW",
+                    "value": {"number": 2.0},
+                },
+                {
+                    "projectId": "PVT_1",
+                    "itemId": "ITM_42",
+                    "fieldId": "F_BAND",
+                    "value": {"singleSelectOptionId": "F_BAND_opt3"},
+                },
+            ],
+        )
+
+    def test_a_backfilled_start_comes_from_the_earliest_commit(self):
+        post = _FakePost(
+            [
+                _board_envelope("PVT_1", _full_board_nodes()),
+                _empty_items_envelope(),
+                _add_item_envelope("ITM_42"),
+                _item_fields_envelope([]),
+                _item_fields_envelope([]),
+                _mutation_envelope("ITM_42"),
+                _mutation_envelope("ITM_42"),
+                _mutation_envelope("ITM_42"),
+                _mutation_envelope("ITM_42"),
+                _mutation_envelope("ITM_42"),
+                _mutation_envelope("ITM_42"),
+            ]
+        )
+        get = _FakeGet(
+            [
+                _issue_record(
+                    42,
+                    body="**Estimate:** 4 days unassisted",
+                    closed_at="2026-12-23T18:00:00Z",
+                    state_reason="completed",
+                ),
+                [{"name": "42-add-data-catalog"}],
+                [{"commit": {"committer": {"date": "2026-12-20T09:00:00Z"}}}],
+                [
+                    _pull_record(
+                        101,
+                        "42-apply-add-data-catalog",
+                        "2026-12-22T10:00:00Z",
+                        merged_at="2026-12-24T10:00:00Z",
+                    )
+                ],
+            ]
+        )
+        code, out = _drive(
+            ["compute", "--issue", "42"], _env(), post=post, get=get
+        )
+        self.assertEqual(code, 0)
+        set_start = post.variables[-6]
+        self.assertEqual(
+            set_start,
+            {
+                "projectId": "PVT_1",
+                "itemId": "ITM_42",
+                "fieldId": "F_START",
+                "value": {"date": "2026-12-20"},
+            },
+        )
+        written = post.variables[-5:]
+        # Start backfilled to Sunday 2026-12-20: half-open spans give
+        # Sun→Tue (PR open) = Mon only = 1 day → impl 4/1 = 4.0, and
+        # Sun→Wed (close) = Mon+Tue = 2 days → delivery 4/2 = 2.0.
+        self.assertEqual(
+            [v["value"]["number"] for v in written[:3]],
+            [4.0, 4.0, 2.0],
+        )
+
+    def test_no_start_and_no_branch_writes_nothing(self):
+        post = _FakePost(
+            [
+                _board_envelope("PVT_1", _full_board_nodes()),
+                _empty_items_envelope(),
+                _add_item_envelope("ITM_42"),
+                _item_fields_envelope([]),
+            ]
+        )
+        get = _FakeGet(
+            [
+                _issue_record(
+                    42,
+                    body="**Estimate:** 4 days unassisted",
+                    closed_at="2026-12-23T18:00:00Z",
+                    state_reason="completed",
+                ),
+                [],
+            ]
+        )
+        code, out = _drive(
+            ["compute", "--issue", "42"], _env(), post=post, get=get
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("no Start and no issue branch", out)
+        self.assertFalse(
+            any("updateProjectV2ItemFieldValue" in q for q in post.queries)
+        )
+
+    def test_no_merged_apply_pr_writes_only_the_resolvable_values(self):
+        post = _FakePost(
+            [
+                _board_envelope("PVT_1", _full_board_nodes()),
+                _empty_items_envelope(),
+                _add_item_envelope("ITM_42"),
+                _item_fields_envelope(
+                    [_date_value("Start date", "2026-12-21")]
+                ),
+                _mutation_envelope("ITM_42"),
+                _mutation_envelope("ITM_42"),
+            ]
+        )
+        get = _FakeGet(
+            [
+                _issue_record(
+                    42,
+                    body="**Estimate:** 4 days unassisted",
+                    closed_at="2026-12-23T18:00:00Z",
+                    state_reason="completed",
+                ),
+                [
+                    _pull_record(
+                        100, "42-add-data-catalog", "2026-12-21T09:00:00Z"
+                    )
+                ],
+            ]
+        )
+        code, out = _drive(
+            ["compute", "--issue", "42"], _env(), post=post, get=get
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(post.calls), 6)
+        self.assertEqual(
+            post.variables[-2:],
+            [
+                {
+                    "projectId": "PVT_1",
+                    "itemId": "ITM_42",
+                    "fieldId": "F_ESTIMATE",
+                    "value": {"number": 4.0},
+                },
+                {
+                    "projectId": "PVT_1",
+                    "itemId": "ITM_42",
+                    "fieldId": "F_DELIVERY",
+                    "value": {"number": 2.0},
+                },
+            ],
+        )
+
+
+def _measurement_node(number, state="CLOSED", impl_value=None):
+    """One node of the sweep's measurements query."""
+    values = (
+        []
+        if impl_value is None
+        else [{"field": {"name": "Impl factor"}, "number": impl_value}]
+    )
+    return {
+        "content": {"number": number, "state": state},
+        "fieldValues": {"nodes": values},
+    }
+
+
+def _measurements_envelope(nodes):
+    """One page of the sweep's measurements query."""
+    return {
+        "data": {
+            "node": {
+                "items": {
+                    "pageInfo": {"hasNextPage": False, "endCursor": "c"},
+                    "nodes": nodes,
+                }
+            }
+        }
+    }
+
+
+def _computed_issue_cans(issue_number, item_id, estimate, start="2026-12-21"):
+    """The canned (post, get) sequence for one fully computable issue."""
+    post = [
+        _empty_items_envelope(),
+        _add_item_envelope(item_id),
+        _item_fields_envelope([_date_value("Start date", start)]),
+    ] + [_mutation_envelope(item_id) for _ in range(5)]
+    apply_ref = f"{issue_number}-apply-add-data-catalog"
+    get = [
+        _issue_record(
+            issue_number,
+            body=f"**Estimate:** {estimate} days unassisted",
+            closed_at="2026-12-23T18:00:00Z",
+            state_reason="completed",
+        ),
+        [
+            _pull_record(
+                issue_number * 10 + 1,
+                apply_ref,
+                "2026-12-22T10:00:00Z",
+                merged_at="2026-12-24T10:00:00Z",
+            )
+        ],
+    ]
+    return post, get
+
+
+class RunSweepTest(unittest.TestCase):
+    def test_a_missing_credential_draws_the_pat_advisory(self):
+        code, out = _drive(
+            ["sweep"], _no_env(GITHUB_REPOSITORY="dune/hep-metadex")
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("::warning", out)
+        self.assertIn("PROJECTS_PAT", out)
+
+    def test_missing_board_fields_draw_the_advisory(self):
+        nodes = [
+            node
+            for node in _full_board_nodes()
+            if node["name"] != "Estimate days"
+        ]
+        post = _FakePost([_board_envelope("PVT_1", nodes)])
+        code, out = _drive(["sweep"], _env(), post=post)
+        self.assertEqual(code, 0)
+        self.assertIn("::warning", out)
+        self.assertIn("Estimate days", out)
+
+    def test_the_sweep_remeasures_every_listed_issue(self):
+        cans_42 = _computed_issue_cans(42, "ITM_42", 4)
+        cans_45 = _computed_issue_cans(45, "ITM_45", 2)
+        post = _FakePost(
+            [_board_envelope("PVT_1", _full_board_nodes())]
+            + [
+                _measurements_envelope(
+                    [_measurement_node(42), _measurement_node(45)]
+                )
+            ]
+            + cans_42[0]
+            + cans_45[0]
+        )
+        get = _FakeGet(cans_42[1] + cans_45[1])
+        code, out = _drive(["sweep"], _env(), post=post, get=get)
+        self.assertEqual(code, 0)
+        self.assertIn("sweep: 2 measured, 0 skipped", out)
+        mutations = [
+            call
+            for call, query in zip(post.calls, post.queries)
+            if "updateProjectV2ItemFieldValue" in query
+        ]
+        self.assertEqual(len(mutations), 10)
+        written_items = {call["payload"]["variables"]["itemId"] for call in mutations}
+        self.assertEqual(written_items, {"ITM_42", "ITM_45"})
+
+    def test_one_failing_issue_does_not_stop_the_sweep(self):
+        cans_45 = _computed_issue_cans(45, "ITM_45", 2)
+        post = _FakePost(
+            [_board_envelope("PVT_1", _full_board_nodes())]
+            + [
+                _measurements_envelope(
+                    [_measurement_node(42), _measurement_node(45)]
+                )
+            ]
+            + cans_45[0]
+        )
+        get = _FakeGet(
+            [enhancement_factors.ApiError("HTTP 500: boom")] + cans_45[1]
+        )
+        code, out = _drive(["sweep"], _env(), post=post, get=get)
+        self.assertEqual(code, 0)
+        self.assertIn("#42", out)
+        self.assertIn("::warning", out)
+        self.assertIn("sweep: 1 measured, 1 skipped", out)
+
+    def test_an_empty_worklist_summarizes_zero(self):
+        post = _FakePost(
+            [
+                _board_envelope("PVT_1", _full_board_nodes()),
+                _measurements_envelope([]),
+            ]
+        )
+        code, out = _drive(["sweep"], _env(), post=post)
+        self.assertEqual(code, 0)
+        self.assertIn("sweep: 0 measured, 0 skipped", out)
 
 
 if __name__ == "__main__":

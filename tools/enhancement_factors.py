@@ -12,16 +12,20 @@ so the measurement stays deterministic and unit-testable without
 network; every anticipated failure is advisory — a ``::warning``
 annotation and a green exit — never a gate.
 
-Usage (from the repository root):
+Usage (from the repository root, or as the workflows invoke it with
+``python3`` and the runner's preinstalled interpreter):
 
-    uv run tools/enhancement_factors.py start
-    uv run tools/enhancement_factors.py compute
+    uv run tools/enhancement_factors.py start \\
+        --ref refs/heads/42-add-data-catalog \\
+        --timestamp 2026-12-23T10:00:00Z
+    uv run tools/enhancement_factors.py compute --issue 42
     uv run tools/enhancement_factors.py sweep
 """
 
 import argparse
 import datetime
 import json
+import os
 import re
 import sys
 import urllib.error
@@ -962,19 +966,198 @@ def list_open_measurements(gh: GitHub, board: Board) -> list[int]:
         cursor = page_info["endCursor"]
 
 
+def github_from_env(args: argparse.Namespace) -> GitHub | None:
+    """Build the API client from the environment, or None after an advisory.
+
+    The token is the ``GH_TOKEN`` environment variable — in Actions the
+    ``PROJECTS_PAT`` repository secret feeds it (ADR-0019), so the
+    missing-token advisory names the secret. The repository context
+    comes from ``--owner``/``--repo`` flags, falling back to Actions'
+    ``GITHUB_REPOSITORY``; the flags exist so local runs work without
+    the Actions environment. Either gap draws one advisory naming its
+    remedy and yields None — the caller exits green.
+    """
+    token = os.environ.get("GH_TOKEN", "").strip()
+    owner = getattr(args, "owner", None)
+    repo = getattr(args, "repo", None)
+    if not owner or not repo:
+        repository = os.environ.get("GITHUB_REPOSITORY", "")
+        if "/" in repository:
+            owner, repo = repository.split("/", 1)
+    if not token:
+        advisory(
+            "GH_TOKEN is not configured — store the project-writing "
+            "credential as the PROJECTS_PAT repository secret "
+            "(see docs/maintainer.md)"
+        )
+        return None
+    if not owner or not repo:
+        advisory(
+            "no repository context — pass --owner and --repo, or run "
+            "with GITHUB_REPOSITORY set"
+        )
+        return None
+    return GitHub(token=token, owner=owner, repo=repo)
+
+
 def run_start(args: argparse.Namespace) -> int:
-    """Landed by the GraphQL I/O and workflow batches (tasks 2.x, 3.1)."""
-    raise NotImplementedError
+    """Record a change's Start from its issue branch's first push.
+
+    The push-triggered mode: a ref that is not an issue branch (main,
+    the apply phase's branches, anything else) exits silently with no
+    API call — pushes to other branches are routine, not advisory
+    material. A matching ref resolves the board, the issue, and the
+    item, then writes the Start date only when unset. Every
+    anticipated failure is one advisory and a green exit.
+    """
+    push = classify_push(args.ref, args.timestamp)
+    if push is None:
+        return 0
+    issue_number, start = push
+    gh = github_from_env(args)
+    if gh is None:
+        return 0
+    try:
+        board = load_board(gh)
+        if board.field_ids.get(FIELD_START_DATE) is None:
+            advisory(
+                f'project #{BOARD_PROJECT_NUMBER} is missing the '
+                f'"{FIELD_START_DATE}" field — create it '
+                "(see docs/measurement.md)"
+            )
+            return 0
+        issue = fetch_issue(gh, issue_number)
+        item_id = ensure_item(gh, board, issue_number, issue["node_id"])
+        if set_start_once(gh, board, item_id, start):
+            print(f"Start recorded for issue #{issue_number}: {start.isoformat()}")
+        else:
+            print(f"Start already set for issue #{issue_number}; left unchanged")
+    except ApiError as error:
+        advisory(f"start failed for issue #{issue_number}: {error}")
+    return 0
+
+
+def _board_or_advisory(gh: GitHub) -> Board | None:
+    """load_board, or None after one advisory naming every gap.
+
+    The compute and sweep modes' shared pre-check: the board itself
+    must resolve (a missing project is an ApiError turned advisory),
+    and every expected field and option must exist — a configuration
+    gap draws one advisory naming all of them together, never a
+    failure.
+    """
+    try:
+        board = load_board(gh)
+    except ApiError as error:
+        advisory(str(error))
+        return None
+    if board.missing:
+        advisory(
+            f"project #{BOARD_PROJECT_NUMBER} is missing "
+            + "; ".join(board.missing)
+            + " — create them (see docs/measurement.md)"
+        )
+        return None
+    return board
+
+
+def _compute_issue(gh: GitHub, board: Board, issue_number: int) -> bool:
+    """Compute and write one issue's metrics; True iff values landed.
+
+    The per-issue path the close event and the weekly sweep share.
+    Every anticipated case is one advisory and False — the issue is
+    not closed, closed as not planned, carries no parseable estimate,
+    or has no Start and no issue branch to backfill one from. A
+    resolvable change ensures its board item, backfills Start from
+    the issue branch's earliest commit when the push event never
+    landed, and writes whatever the boundaries resolve (partial
+    writes are the specified behavior). Any ApiError draws one
+    advisory naming the issue so the sweep's loop continues.
+    """
+    try:
+        issue = fetch_issue(gh, issue_number)
+        if issue.get("closed_at") is None:
+            advisory(f"issue #{issue_number} is not closed; nothing to compute")
+            return False
+        if is_not_planned(issue.get("state_reason")):
+            advisory(
+                f"issue #{issue_number} closed as not planned; "
+                "no values written"
+            )
+            return False
+        estimate, reason = parse_estimate(issue.get("body") or "")
+        if estimate is None:
+            advisory(f"issue #{issue_number}: {reason}")
+            return False
+        item_id = ensure_item(gh, board, issue_number, issue["node_id"])
+        start_value = get_start_date(gh, item_id)
+        if start_value is None:
+            branch = find_issue_branch(gh, issue_number)
+            earliest = earliest_commit_date(gh, branch) if branch else None
+            if earliest is None:
+                advisory(
+                    f"no Start and no issue branch to backfill from "
+                    f"for issue #{issue_number}"
+                )
+                return False
+            start = utc_date(earliest)
+            set_start_once(gh, board, item_id, start)
+        else:
+            start = datetime.date.fromisoformat(start_value)
+        impl_pr = select_impl_pr(fetch_pulls(gh), issue_number)
+        metrics = derive_metrics(
+            estimate, start, impl_pr, utc_date(issue["closed_at"])
+        )
+        write_metrics(gh, board, item_id, metrics)
+        print(f"metrics written for issue #{issue_number}")
+        return True
+    except ApiError as error:
+        advisory(f"compute failed for issue #{issue_number}: {error}")
+        return False
 
 
 def run_compute(args: argparse.Namespace) -> int:
-    """Landed by the metrics, GraphQL I/O, and workflow batches (1.3, 2.x, 3.2)."""
-    raise NotImplementedError
+    """Compute and write one closed issue's factor fields.
+
+    The close-event mode: one issue, the full advisory posture. The
+    credential and board gaps draw their advisories here once; the
+    per-issue path then runs shared with the sweep.
+    """
+    gh = github_from_env(args)
+    if gh is None:
+        return 0
+    board = _board_or_advisory(gh)
+    if board is None:
+        return 0
+    _compute_issue(gh, board, args.issue)
+    return 0
 
 
 def run_sweep(args: argparse.Namespace) -> int:
-    """Landed by the metrics, GraphQL I/O, and workflow batches (1.3, 2.x, 3.2)."""
-    raise NotImplementedError
+    """Backfill factor fields for closed items missing them.
+
+    The weekly reconciliation: list the board's closed issues with no
+    Impl factor value, then run the shared per-issue path for each
+    with per-issue isolation — one issue's failure draws its advisory
+    and the loop continues. The summary line counts what wrote.
+    """
+    gh = github_from_env(args)
+    if gh is None:
+        return 0
+    board = _board_or_advisory(gh)
+    if board is None:
+        return 0
+    try:
+        numbers = list_open_measurements(gh, board)
+    except ApiError as error:
+        advisory(f"sweep listing failed: {error}")
+        return 0
+    measured = 0
+    for number in numbers:
+        if _compute_issue(gh, board, number):
+            measured += 1
+    print(f"sweep: {measured} measured, {len(numbers) - measured} skipped")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -987,18 +1170,43 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     subparsers = parser.add_subparsers(dest="mode", required=True)
-    subparsers.add_parser(
+    start_parser = subparsers.add_parser(
         "start",
         help="record a change's Start date from an issue-branch push",
     )
-    subparsers.add_parser(
+    start_parser.add_argument(
+        "--ref",
+        required=True,
+        help="the pushed ref, e.g. refs/heads/42-add-data-catalog",
+    )
+    start_parser.add_argument(
+        "--timestamp",
+        required=True,
+        help="the push's head-commit ISO-8601 timestamp",
+    )
+    compute_parser = subparsers.add_parser(
         "compute",
         help="compute and write one closed issue's factor fields",
     )
-    subparsers.add_parser(
+    compute_parser.add_argument(
+        "--issue",
+        type=int,
+        required=True,
+        help="the closed issue's number",
+    )
+    sweep_parser = subparsers.add_parser(
         "sweep",
         help="backfill factor fields for closed items missing them",
     )
+    for mode_parser in (start_parser, compute_parser, sweep_parser):
+        mode_parser.add_argument(
+            "--owner",
+            help="repository owner (defaults to GITHUB_REPOSITORY)",
+        )
+        mode_parser.add_argument(
+            "--repo",
+            help="repository name (defaults to GITHUB_REPOSITORY)",
+        )
     args = parser.parse_args(argv)
     handlers = {
         "start": run_start,
