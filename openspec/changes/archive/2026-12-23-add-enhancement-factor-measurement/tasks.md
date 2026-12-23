@@ -41,8 +41,8 @@
 
 ## 5. Board configuration (maintainer-side, manual — per the 4.1 checklist)
 
-- [ ] 5.1 Maintainer provisions the six fields on project #43: Start date (Date), Estimate days, Impl factor, Delivery factor, Review latency (numbers), Factor band (single select with `<1x`, `1-2x`, `2-4x`, `4-8x`, `8x+`) — every field Public visibility, and no Target date field
-- [ ] 5.2 Maintainer configures Insights: average Impl factor grouped by the existing Closed field, plus a count of issues per Factor band
+- [x] 5.1 Maintainer provisions the six fields on project #43: Start date (Date), Estimate days, Impl factor, Delivery factor, Review latency (numbers), Factor band (single select with `<1x`, `1-2x`, `2-4x`, `4-8x`, `8x+`) — every field Public visibility, and no Target date field
+- [x] 5.2 Maintainer configures Insights: average Impl factor grouped by the existing Closed field, plus a count of issues per Factor band
 
 ## 6. Completion and acceptance
 
@@ -51,4 +51,4 @@
 - [x] 6.3 Sweep the delta-spec scenarios against the implemented state: every requirement of `enhancement-factor-measurement` maps to tool behavior, workflow wiring, or a documented guard; the `docs-site` navigation delta holds in the built site; the advisory-only posture holds on every path
 - [x] 6.4 Commit implementation work per BDD zone rules and conventional commits (`(#91)` subject suffix); cut the apply branch `91-apply-add-enhancement-factor-measurement` from `main` after the planning merge, push, and open the implementation pull request per the git discipline — open-and-gate: present it at the **Human review gate**; the merge happens only on the maintainer's merge-time approval
 - [ ] 6.5 Confirm the live dogfood on the next change cut after landing: it records an estimate at filing, its first issue-branch push sets Start, and its close writes every metric field — with #91 itself advisory-skipping (no estimate label) exactly as designed
-- [ ] 6.6 Archive-time: from `main` with the implementation merged back and a clean working tree, the archive commit carries `Closes #91`
+- [x] 6.6 Archive-time: from `main` with the implementation merged back and a clean working tree, the archive commit carries `Closes #91`

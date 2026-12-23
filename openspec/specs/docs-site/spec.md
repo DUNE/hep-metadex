@@ -263,7 +263,7 @@ Then the published page links to the directory at an absolute GitHub URL derived
 ```
 
 ### Requirement: Site landing page and full navigation
-The site SHALL provide `docs/index.md` as the audience-facing landing page for HSF evaluators and adopter maintainers, and the site's navigation configuration SHALL organize the landing page, every existing docs page, and every staged page — the staged **reference content** pages and the staged contribution-policy page — into audience-oriented sections — including an Agent Harnesses section after Getting Started covering the harness documentation pages, a Contributing section before the Reference section covering the staged contribution-policy page, and a Reference section covering the staged reference content. Every staged page SHALL be reachable through a titled navigation entry, and all section and page titles SHALL live in configuration, so no existing docs page and no staged source requires front-matter.
+The site SHALL provide `docs/index.md` as the audience-facing landing page for HSF evaluators and adopter maintainers, and the site's navigation configuration SHALL organize the landing page, every existing docs page, and every staged page — the staged **reference content** pages and the staged contribution-policy page — into audience-oriented sections — including an Agent Harnesses section after Getting Started covering the harness documentation pages, a Maintainers section covering the maintainer guide, the intent-prompt guidelines, and the Enhancement Measurement page, a Contributing section before the Reference section covering the staged contribution-policy page, and a Reference section covering the staged reference content. Every staged page SHALL be reachable through a titled navigation entry, and all section and page titles SHALL live in configuration, so no existing docs page and no staged source requires front-matter.
 
 #### Scenario: An evaluator lands on the site
 
@@ -277,7 +277,7 @@ And the navigation reaches the landing page and every existing docs page
 #### Scenario: Navigation groups the pages by audience
 
 ```gherkin
-Given the seven docs pages, including the harness page, and docs/index.md
+Given the eight docs pages, including the harness page and the measurement page, and docs/index.md
 When the site build completes
 Then the navigation presents audience-oriented sections grouping the pages
 And the landing page stays reachable as a top-level navigation entry
@@ -292,12 +292,21 @@ Then the navigation presents an Agent Harnesses section after Getting Started
 And the OpenCode harness page appears as a titled entry in that section
 ```
 
+#### Scenario: The measurement page is reachable through the Maintainers section
+
+```gherkin
+Given the Enhancement Measurement page at docs/measurement.md
+When the site build completes
+Then the navigation presents the Maintainers section carrying the maintainer guide, the intent-prompt guidelines, and the Enhancement Measurement entry
+And the entry's title comes from configuration
+```
+
 #### Scenario: No docs page is dropped from navigation
 
 ```gherkin
-Given the seven docs pages, including the harness page, and docs/index.md
+Given the eight docs pages, including the harness page and the measurement page, and docs/index.md
 When the site build completes
-Then each of the eight pages appears in the sectioned navigation
+Then each of the nine pages appears in the sectioned navigation
 ```
 
 #### Scenario: Navigation titles stay in configuration
