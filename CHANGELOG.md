@@ -14,6 +14,12 @@ There is no Unreleased section: a kit-altering change bumps the version and
 lands its changelog entry in the same change, and the release cuts when
 that change merges to `main`.
 
+## [1.2.3] - 2026-12-24
+
+### Added
+- OpenCode harness guidance for delegated subagent work (#110): `docs/harnesses/opencode.md` adds a Bounding Subagents with Step Caps section — agent `steps` caps as adopter-owned project-local tuning, with the bounded artifact agents (`senior-qa`, `adversarial-author`, `adversarial-reviewer`) capped around 10–12 steps, `senior-dev` left uncapped, and the final step removing tools to force a text summary — plus a Session warming efficiency lever (global-config keep-alives holding an idle parent session's provider prompt cache open while subagents run, with token-cost caveats, verified against OpenCode 2.6.7) and a Session Resilience section (client disconnects do not stop service-owned sessions; service restarts abort in-flight runs; interrupted subagents resume by session ID; `cli.json` notifications surface background completions).
+- Credential-reference guidance across the kit's OpenCode artifacts (#110): the harness doc and `opencode.json.example` show both `{env:VAR}` and `{file:path}` reference forms and warn that a provider `env` field lists environment-variable names — a literal key pasted there silently delivers nothing. The template stays inert when copied, now with commented `steps` examples on the bounded agents and a closing pointer to global-side session warming and terminal notifications.
+
 ## [1.2.2] - 2026-12-06
 
 ### Fixed
