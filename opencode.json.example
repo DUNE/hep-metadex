@@ -8,20 +8,27 @@
   //
   // The split: providers, API keys, and your default session model live in
   // your GLOBAL config (~/.config/opencode/opencode.json). This project-local
-  // file carries per-actor model pins only — the "roles ship, models stay
-  // home" rule documented in docs/harnesses/opencode.md.
+  // file carries per-actor model pins and step caps — the "roles ship,
+  // models stay home" rule documented in docs/harnesses/opencode.md.
   //
-  // Never put credentials in this file; reference environment variables.
+  // Never put credentials in this file — reference them with "{env:VAR}" or
+  // "{file:path}".
 
   // Per-actor model pins — substitute your own provider/model IDs. The IDs
   // match the kit-shipped subagents (which intentionally carry no model of
   // their own) plus OpenCode's built-in agents.
   //
+  // "steps" optionally caps an agent's model steps; on the final step
+  // OpenCode removes tools and asks the agent to summarize in text, so a
+  // capped agent always ends with a usable report. Cap the bounded artifact
+  // agents (senior-qa, adversarial-author, adversarial-reviewer); leave
+  // senior-dev uncapped — TDD implementation runs need the headroom.
+  //
   // "agents": {
   //   "senior-dev":           { "model": "your-provider/strong-model" },
-  //   "senior-qa":            { "model": "your-provider/mid-model#low" },
-  //   "adversarial-author":   { "model": "your-provider/author-model" },
-  //   "adversarial-reviewer": { "model": "another-provider/reviewer-model" },
+  //   "senior-qa":            { "model": "your-provider/mid-model#low", "steps": 12 },
+  //   "adversarial-author":   { "model": "your-provider/author-model", "steps": 12 },
+  //   "adversarial-reviewer": { "model": "another-provider/reviewer-model", "steps": 10 },
   //   "explore":              { "model": "your-provider/small-model#instruct" },
   //   "title":                { "model": "your-provider/small-model#instruct" },
   //   "summary":              { "model": "your-provider/small-model#instruct" }
@@ -32,7 +39,9 @@
   // "model": "your-provider/your-model"
 
   // Optional: a provider definition, if you prefer it project-local instead
-  // of global. Credentials are ALWAYS environment references, never inline:
+  // of global. Credentials are ALWAYS references, never inline. A provider
+  // "env" field lists environment-variable NAMES that may hold the key —
+  // pasting the key itself there silently delivers nothing:
   // "providers": {
   //   "your-provider": {
   //     "name": "your-provider",
@@ -54,4 +63,10 @@
   // For NRP-hosted models, NRP publishes a ready-made OpenCode configuration
   // (default model, maintenance pins, and the full model catalog):
   // https://nrp.ai/documentation/userdocs/ai/llm-managed/client-configs/
+  //
+  // Two GLOBAL-side settings pair well with this kit's delegation-heavy
+  // workflows (details in docs/harnesses/opencode.md): session warming
+  // ("warming" in the global config) keeps an idle parent session's prompt
+  // cache alive while subagents run, and terminal notifications
+  // (~/.config/opencode/cli.json) surface background completions.
 }
