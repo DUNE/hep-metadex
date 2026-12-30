@@ -197,7 +197,7 @@ as a direct metadata commit. The example uses issue `#42` and change
 
 ```mermaid
 flowchart TD
-    iss["Issue #42 — one issue tracks the whole lifecycle"]
+    iss["Issue #35;42 — one issue tracks the whole lifecycle"]
     iss --> plan["Plan on branch 42-add-data-catalog:<br/>proposal → specs → design → adr → tasks"]
     plan --> ppr["Planning PR → merge to main"]
     ppr --> g1["Merge gate 1:<br/>planning artifacts available on main"]
@@ -205,7 +205,7 @@ flowchart TD
     impl --> ver["Verify the implemented change"]
     ver --> ipr["Implementation PR → merge to main"]
     ipr --> g2["Merge gate 2:<br/>implementation merged to main"]
-    g2 --> fin["From main: /opsx-sync, then /opsx-archive<br/>as a direct metadata commit — Closes #42"]
+    g2 --> fin["From main: /opsx-sync, then /opsx-archive<br/>as a direct metadata commit — Closes #35;42"]
 ```
 
 - **Planning** runs on `<issue>-<change>`. The planning PR carries the

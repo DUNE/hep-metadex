@@ -27,10 +27,10 @@
 ## 2. Corpus normalization (specs zone, then code zone — no commit mixes them)
 
 - [x] 2.1 Via the senior-dev subagent, specs zone: normalize the 8 archived findings — flowchart quoted labels to the `#35;` entity, sequence messages to reworded text — changing only the flagged label or message text; confirm by `git diff` that nothing else in each archived artifact changes (design D10; spec: `mermaid-lint-gate`, "Latent corpus findings are normalized, flagged text only")
-- [ ] 2.2 Commit as `docs(archive): normalize latent bare-hash findings in archived mermaid diagrams (#99)` — specs-zone files only
-- [ ] 2.3 Code zone: normalize the 2 `docs/usage.md` findings the same way — flagged label text only
+- [x] 2.2 Commit as `docs(archive): normalize latent bare-hash findings in archived mermaid diagrams (#99)` — specs-zone files only
+- [x] 2.3 Code zone: normalize the 2 `docs/usage.md` findings the same way — flagged label text only
 - [ ] 2.4 Commit as `docs(usage): normalize latent bare-hash findings in the lifecycle diagram (#99)`
-- [ ] 2.5 Run `uv run tools/mermaid_lint.py` on the tree and confirm PASS — the gate's day-one green state (spec: `mermaid-lint-gate`, "The gate is green from day one")
+- [x] 2.5 Run `uv run tools/mermaid_lint.py` on the tree and confirm PASS — the gate's day-one green state (spec: `mermaid-lint-gate`, "The gate is green from day one")
 
 ## 3. Carrier workflow (code zone)
 
