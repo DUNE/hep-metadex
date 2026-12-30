@@ -281,6 +281,19 @@ class RewritePageLinksTest(unittest.TestCase):
             "(reference/CONTRIBUTING.md#pull-requests).",
         )
 
+    def test_resolves_escaping_changelog_links_to_the_staged_page(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "Each release's body is its [changelog](../CHANGELOG.md) section.",
+            REPO_URL,
+            "docs/usage.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "Each release's body is its [changelog]"
+            "(reference/CHANGELOG.md) section.",
+        )
+        self.assertEqual(count, 1)
+
     def test_keeps_look_alike_paths_on_the_github_tier(self):
         rewritten, count = docs_site.rewrite_page_links(
             "The [backup](../CONTRIBUTING.md.bak) is not a staged page.",
@@ -291,6 +304,20 @@ class RewritePageLinksTest(unittest.TestCase):
             rewritten,
             "The [backup]"
             "(https://github.com/DUNE/hep-metadex/blob/main/CONTRIBUTING.md.bak)"
+            " is not a staged page.",
+        )
+        self.assertEqual(count, 1)
+
+    def test_keeps_changelog_look_alike_paths_on_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "The [backup](../CHANGELOG.md.bak) is not a staged page.",
+            REPO_URL,
+            "docs/usage.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "The [backup]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/CHANGELOG.md.bak)"
             " is not a staged page.",
         )
         self.assertEqual(count, 1)
@@ -1217,11 +1244,11 @@ class StageSingleFileRootTest(unittest.TestCase):
     """Single-file staging into the mirrored reference/ tree (design D1).
 
     stage_single_file_root stages one repository-root Markdown file —
-    CONTRIBUTING.md — at ``reference/<repo_path>``, rewriting its links
-    by the two-tier rule from that repository path, exactly as a
-    directory root stages its pages. A missing source stages nothing,
-    mirroring the missing-root behavior, and the source file is never
-    modified.
+    CONTRIBUTING.md, and CHANGELOG.md as the second single-file root —
+    at ``reference/<repo_path>``, rewriting its links by the two-tier
+    rule from that repository path, exactly as a directory root stages
+    its pages. A missing source stages nothing, mirroring the
+    missing-root behavior, and the source file is never modified.
     """
 
     def test_stages_the_file_with_its_links_rewritten_from_the_repo_path(self):
@@ -1272,6 +1299,58 @@ class StageSingleFileRootTest(unittest.TestCase):
             )
             self.assertEqual((pages, rewritten), (0, 0))
             self.assertFalse((staging / "reference" / "CONTRIBUTING.md").exists())
+
+    def test_stages_changelog_at_the_mirrored_reference_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = (
+                "# Changelog\n"
+                "\n"
+                "The format follows [Keep a Changelog]"
+                "(https://keepachangelog.com/en/1.1.0/), and every entry "
+                "references its change issues ([ADR-0009]"
+                "(adr/0009-distribute-workflow-scaffolding-as-versioned-kit-releases.md)).\n"
+                "\n"
+                "## [1.2.2] - 2026-12-06\n"
+                "\n"
+                "[1.2.2]: https://github.com/DUNE/hep-metadex/releases/tag/v1.2.2\n"
+            )
+            _write_files(root, {"CHANGELOG.md": text})
+            staging = root / ".site-src"
+            pages, rewritten = docs_site.stage_single_file_root(
+                root / "CHANGELOG.md", "CHANGELOG.md", staging, REPO_URL
+            )
+            staged = (
+                staging / "reference" / "CHANGELOG.md"
+            ).read_text(encoding="utf-8")
+            self.assertEqual(staged, text)
+            self.assertEqual((pages, rewritten), (1, 0))
+
+    def test_never_modifies_the_changelog_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = (
+                "# Changelog\n"
+                "\n"
+                "Every entry references its change issues ([ADR-0009]"
+                "(adr/0009-distribute-workflow-scaffolding-as-versioned-kit-releases.md)).\n"
+            )
+            source = root / "CHANGELOG.md"
+            _write_files(root, {source.name: text})
+            docs_site.stage_single_file_root(
+                source, "CHANGELOG.md", root / ".site-src", REPO_URL
+            )
+            self.assertEqual(source.read_text(encoding="utf-8"), text)
+
+    def test_skips_a_missing_changelog_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staging = root / ".site-src"
+            pages, rewritten = docs_site.stage_single_file_root(
+                root / "CHANGELOG.md", "CHANGELOG.md", staging, REPO_URL
+            )
+            self.assertEqual((pages, rewritten), (0, 0))
+            self.assertFalse((staging / "reference" / "CHANGELOG.md").exists())
 
 
 class StageReferenceContentTest(unittest.TestCase):

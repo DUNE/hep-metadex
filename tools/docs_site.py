@@ -2,9 +2,9 @@
 
 Stages ``docs/`` plus the four reference roots (``glossary/``, ``adr/``,
 ``openspec/specs/``, ``openspec/changes/archive/`` — the archive at the
-canonical planning artifacts only) and the single-file in-site root
-``CONTRIBUTING.md`` at the repository root into a scratch ``.site-src/``
-tree,
+canonical planning artifacts only) and the single-file in-site roots
+``CONTRIBUTING.md`` and ``CHANGELOG.md`` at the repository root into a
+scratch ``.site-src/`` tree,
 the reference content mirroring repository paths under ``reference/``,
 and rewrites every relative inline link by the two-tier rule —
 non-relative targets (scheme-absolute URLs, ``mailto:``, pure
@@ -72,8 +72,9 @@ _IN_SITE_ROOTS = (
 # one site page each, mirroring their repository path under reference/.
 # Directory entries prefix-match on their trailing slash; a file entry
 # matches its exact repository path — a bare-filename prefix match
-# would swallow look-alikes such as CONTRIBUTING.md.bak.
-_IN_SITE_FILES = ("CONTRIBUTING.md",)
+# would swallow look-alikes such as CONTRIBUTING.md.bak or
+# CHANGELOG.md.bak.
+_IN_SITE_FILES = ("CONTRIBUTING.md", "CHANGELOG.md")
 _DOCS_ROOT = "docs/"
 _REFERENCE_PREFIX = "reference/"
 # Markdown companions that stay unstaged in every reference root (design

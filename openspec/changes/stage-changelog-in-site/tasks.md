@@ -17,9 +17,9 @@
 
 ## 1. Single-file root entry — red first (code zone)
 
-- [ ] 1.1 Via the senior-dev subagent: add failing cases to `tools/docs_site_test.py` for the changelog's file-tier membership and staging — a docs page's `../CHANGELOG.md` link resolves to the staged page at `reference/CHANGELOG.md` (the usage-page flip), look-alike paths such as `CHANGELOG.md.bak` resolve to the GitHub tier by the file entry's exact-match semantics, staging the file lands at `reference/CHANGELOG.md` through the shared page-staging helper with the repository source never modified, and a missing source file stages nothing (design D1/D5; spec: `docs-site`, "Changelog staging", "Out-of-tree link resolution") — red for the right reason: the file-tier tuple has no CHANGELOG.md entry
-- [ ] 1.2 Implement the tuple entry in `tools/docs_site.py` — `CHANGELOG.md` joins `_IN_SITE_FILES`, staging-path and tier-check mechanics unchanged, docstrings updated — and confirm the new cases go green with the existing rewrite, staging, and nav cases unbroken (design D1/D5)
-- [ ] 1.3 Commit as `feat(docs): stage CHANGELOG.md as a single-file in-site root (#116)` — `tools/docs_site.py` plus `tools/docs_site_test.py`; code zone, nothing under `openspec/` uncommitted alongside
+- [x] 1.1 Via the senior-dev subagent: add failing cases to `tools/docs_site_test.py` for the changelog's file-tier membership and staging — a docs page's `../CHANGELOG.md` link resolves to the staged page at `reference/CHANGELOG.md` (the usage-page flip), look-alike paths such as `CHANGELOG.md.bak` resolve to the GitHub tier by the file entry's exact-match semantics, staging the file lands at `reference/CHANGELOG.md` through the shared page-staging helper with the repository source never modified, and a missing source file stages nothing (design D1/D5; spec: `docs-site`, "Changelog staging", "Out-of-tree link resolution") — red for the right reason: the file-tier tuple has no CHANGELOG.md entry
+- [x] 1.2 Implement the tuple entry in `tools/docs_site.py` — `CHANGELOG.md` joins `_IN_SITE_FILES`, staging-path and tier-check mechanics unchanged, docstrings updated — and confirm the new cases go green with the existing rewrite, staging, and nav cases unbroken (design D1/D5)
+- [x] 1.3 Commit as `feat(docs): stage CHANGELOG.md as a single-file in-site root (#116)` — `tools/docs_site.py` plus `tools/docs_site_test.py`; code zone, nothing under `openspec/` uncommitted alongside
 
 ## 2. Positioned flat Reference entry — red first (code zone)
 
