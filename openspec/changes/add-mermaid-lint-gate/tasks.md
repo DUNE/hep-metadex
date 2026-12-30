@@ -29,12 +29,12 @@
 - [x] 2.1 Via the senior-dev subagent, specs zone: normalize the 8 archived findings — flowchart quoted labels to the `#35;` entity, sequence messages to reworded text — changing only the flagged label or message text; confirm by `git diff` that nothing else in each archived artifact changes (design D10; spec: `mermaid-lint-gate`, "Latent corpus findings are normalized, flagged text only")
 - [x] 2.2 Commit as `docs(archive): normalize latent bare-hash findings in archived mermaid diagrams (#99)` — specs-zone files only
 - [x] 2.3 Code zone: normalize the 2 `docs/usage.md` findings the same way — flagged label text only
-- [ ] 2.4 Commit as `docs(usage): normalize latent bare-hash findings in the lifecycle diagram (#99)`
+- [x] 2.4 Commit as `docs(usage): normalize latent bare-hash findings in the lifecycle diagram (#99)`
 - [x] 2.5 Run `uv run tools/mermaid_lint.py` on the tree and confirm PASS — the gate's day-one green state (spec: `mermaid-lint-gate`, "The gate is green from day one")
 
 ## 3. Carrier workflow (code zone)
 
-- [ ] 3.1 Via the senior-dev subagent: create `.github/workflows/mermaid-lint.yml` — workflow name "Mermaid lint"; triggers `pull_request:`, `push: branches: [main]`, and `workflow_dispatch:`; `permissions: contents: read`; the DUNE-policy header comment; `actions/checkout@v7` (the ADR-0011 unified pin), shallow by default; one run step invoking `python3 tools/mermaid_lint.py` — stdlib-only, so no toolchain setup and no Actions beyond the pinned checkout (design D8; spec: `mermaid-lint-gate`, "The gate runs blocking on every pull request and push to main")
+- [x] 3.1 Via the senior-dev subagent: create `.github/workflows/mermaid-lint.yml` — workflow name "Mermaid lint"; triggers `pull_request:`, `push: branches: [main]`, and `workflow_dispatch:`; `permissions: contents: read`; the DUNE-policy header comment; `actions/checkout@v7` (the ADR-0011 unified pin), shallow by default; one run step invoking `python3 tools/mermaid_lint.py` — stdlib-only, so no toolchain setup and no Actions beyond the pinned checkout (design D8; spec: `mermaid-lint-gate`, "The gate runs blocking on every pull request and push to main")
 - [ ] 3.2 Commit as `ci(gate): run the mermaid lint on pull requests and pushes to main (#99)` — the workflow only
 
 ## 4. Authoring rule, maintainer docs, glossary (specs zone, then code zone)
