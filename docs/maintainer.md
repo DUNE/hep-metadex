@@ -56,6 +56,7 @@ manifest when syncing with the template:
 | `.github/workflows/agent-pin-gate.yml`, `tools/agent_pin_gate.py` | Agent pin gate (the template ships none): repo-local maintainer automation, never part of the workflow scaffolding — the `kit-reminder.yml` workflow plus `kit_release_gate.py` script pattern ([ADR-0016](../adr/0016-enforce-unpinned-kit-agents-with-a-validation-gate.md)) | Blocking validation-time check ([#68](https://github.com/DUNE/hep-metadex/issues/68)): fails on every pull request and push to `main` when a kit-owned agent file carries an active `model:` frontmatter pin, naming the offending file and pointing at the kit-owned invariant documentation |
 | `.github/workflows/pr-project-inheritance.yml` | **Project inheritance** workflow (the template ships none): repo-local maintainer automation, never part of the workflow scaffolding — the `kit-reminder.yml` pattern ([ADR-0005](../adr/0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md), [ADR-0008](../adr/0008-route-workflow-conventions-to-kit-layers.md)); project writes run as the `PROJECTS_PAT` repository secret, never `GITHUB_TOKEN` ([ADR-0019](../adr/0019-authenticate-project-writes-with-a-repository-secret-pat.md)) | Adds a pull request to every GitHub Project its title-referenced issue belongs to ([#80](https://github.com/DUNE/hep-metadex/issues/80)): advisory-only, zero actions, additive-only at event time; setup and trades documented in this guide's Project-Writing Credential section |
 | `.github/workflows/enhancement-factors.yml`, `.github/workflows/enhancement-factors-start.yml`, `tools/enhancement_factors.py` | **Enhancement-factor measurement** (the template ships none): repo-local maintainer automation, never part of the workflow scaffolding — the `agent-pin-gate.yml` workflow plus `kit_release_gate.py` script pattern ([ADR-0006](../adr/0006-python-uv-as-repo-local-maintainer-toolchain.md), [ADR-0008](../adr/0008-route-workflow-conventions-to-kit-layers.md)); project writes run as the `PROJECTS_PAT` repository secret, never `GITHUB_TOKEN` ([ADR-0019](../adr/0019-authenticate-project-writes-with-a-repository-secret-pat.md)) | Deterministic per-change measurement of agent-assistance enhancement ([#91](https://github.com/DUNE/hep-metadex/issues/91)): a push-triggered Start setter plus a close-event compute with a weekly reconciliation sweep, writing estimate, factors, latency, and band to board fields — advisory-only, every path green; rubric, derivations, and operating steps in [measurement.md](measurement.md) |
+| `.github/workflows/mermaid-lint.yml`, `tools/mermaid_lint.py` | **Mermaid lint gate** (the template ships none): repo-local maintainer automation, never part of the workflow scaffolding — the `agent-pin-gate.yml` workflow plus `agent_pin_gate.py` script pattern ([ADR-0020](../adr/0020-gate-mermaid-rendering-hazards-with-a-repo-local-lint.md)) | Blocking validation-time check ([#99](https://github.com/DUNE/hep-metadex/issues/99)): fails on every pull request and push to `main` when a Mermaid diagram in the markdown corpus (`openspec/`, `docs/`, `README.md`) carries a rendering hazard — a statement-terminating semicolon in sequence text, a bare `#` in flowchart labels and sequence messages, or a sanitizer-swallowed `<tag>` token — printing the file, block, line, hazard class, and pasteable fix; report-only, never modifying what it checks |
 | Not installed | `package.json`, `package-lock.json`, `skills-lock.json` | Outside the install guide's file list; do not add during a sync without a deliberate decision |
 | `pyproject.toml`, `uv.lock`, `.python-version` | Repo-local [maintainer toolchain](../glossary/technical.md) files the template never ships ([ADR-0006](../adr/0006-python-uv-as-repo-local-maintainer-toolchain.md)) | Outside the install guide's file list; do not add during a sync without a deliberate decision |
 | `zensical.toml`, `tools/`, `.github/workflows/docs.yml` | Repo-local [documentation site](../glossary/technical.md) tooling the template never ships ([ADR-0007](../adr/0007-publish-zensical-docs-site-on-github-pages.md)) | Outside the install guide's file list; do not add during a sync without a deliberate decision |
@@ -206,6 +207,25 @@ This is the release discipline:
   `.github/workflows/agent-pin-gate.yml`, and `release.yml` refuses to
   publish a bundle carrying an active pin
   ([ADR-0016](../adr/0016-enforce-unpinned-kit-agents-with-a-validation-gate.md)).
+- The **Mermaid lint gate** guards the repository's diagrams mechanically:
+  `tools/mermaid_lint.py` — the `agent_pin_gate.py` pattern, with its
+  unit-test suite — scans every fenced Mermaid block in the markdown corpus
+  (`openspec/`, `docs/`, `README.md`) and fails when a block carries one of
+  three rendering hazards: a statement-terminating semicolon in
+  `sequenceDiagram` text (parse-breaking today, HTML entities' trailing
+  `;` included), a bare `#` in flowchart labels and sequence messages
+  (latent and version-fragile; the `#35;` entity is the verified
+  flowchart-label remedy, sequence text rewords), or a sanitizer-swallowed
+  `<tag>` token in sequence messages (`<br/>` excepted). Each finding
+  carries the file, block index, line, hazard class, and a pasteable
+  per-class fix — a failure means a diagram would break or silently lose
+  text at render time, and the flagged text is the only thing to change.
+  The lint reports only; it runs on every pull request and push to `main`
+  via `.github/workflows/mermaid-lint.yml`, and the design-stage rule in
+  `openspec/config.yaml` fronts it at authoring time. The hazard
+  definitions ride Mermaid 11's verified behavior — a renderer upgrade
+  re-opens the classes, not the architecture
+  ([ADR-0020](../adr/0020-gate-mermaid-rendering-hazards-with-a-repo-local-lint.md)).
 
 ## Project-Writing Credential
 
