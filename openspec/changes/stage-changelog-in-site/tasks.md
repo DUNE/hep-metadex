@@ -29,7 +29,7 @@
 
 ## 3. Config header comment and glossary rows (code zone)
 
-- [ ] 3.1 Update `zensical.toml`'s header comment: the wrapper stages CHANGELOG.md as the second single-file root beside CONTRIBUTING.md and places its page as a direct entry inside the Reference navigation; the committed nav and the hosting-move edit set are unchanged (`repo_url`, `site_url`, the avatar URL) (design, Migration Plan)
+- [x] 3.1 Update `zensical.toml`'s header comment: the wrapper stages CHANGELOG.md as the second single-file root beside CONTRIBUTING.md and places its page as a direct entry inside the Reference navigation; the committed nav and the hosting-move edit set are unchanged (`repo_url`, `site_url`, the avatar URL) (design, Migration Plan)
 - [ ] 3.2 Amend the two `glossary/technical.md` rows per design D3 — wording-only, no renames, no new terms: **reference content**'s definition drops "under a Reference navigation section" so the term states its four-source-roots fact, and **in-site root**'s example wording becomes the plural "single files such as CONTRIBUTING.md and CHANGELOG.md"
 - [ ] 3.3 Commit the comment as `docs(site): name the CHANGELOG.md staged root in the config header comment (#116)` and the glossary rows as `docs(glossary): align the reference content and in-site root rows with the second single-file root (#116)` — code zone
 
