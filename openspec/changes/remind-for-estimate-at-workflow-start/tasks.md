@@ -23,8 +23,8 @@
 
 ## 1. The context-block reminder (specs zone)
 
-- [ ] 1.1 Via the senior-dev subagent, add the reminder paragraph to `openspec/config.yaml`'s `context: |` block, after the subagent-routing lines — the exact wording design D1 pins, verbatim, including the named-or-linked issue test, the parse notion, the once-before-the-branch-cut prompt, the rubric link, the never-suggest rule, the answer/decline/uneditable outcomes, and the silent-when-present rule (design D1–D5; spec: `enhancement-factor-measurement`, "The new and propose workflows remind for the unassisted baseline estimate at workflow start")
-- [ ] 1.2 Confirm the injection still works end to end: run `openspec instructions tasks --change "remind-for-estimate-at-workflow-start" --json` (or any artifact's instructions) and confirm the returned `context` carries the new paragraph intact — the context field still parses and stays far under the 51,200-byte ceiling
+- [x] 1.1 Via the senior-dev subagent, add the reminder paragraph to `openspec/config.yaml`'s `context: |` block, after the subagent-routing lines — the exact wording design D1 pins, verbatim, including the named-or-linked issue test, the parse notion, the once-before-the-branch-cut prompt, the rubric link, the never-suggest rule, the answer/decline/uneditable outcomes, and the silent-when-present rule (design D1–D5; spec: `enhancement-factor-measurement`, "The new and propose workflows remind for the unassisted baseline estimate at workflow start")
+- [x] 1.2 Confirm the injection still works end to end: run `openspec instructions tasks --change "remind-for-estimate-at-workflow-start" --json` (or any artifact's instructions) and confirm the returned `context` carries the new paragraph intact — the context field still parses and stays far under the 51,200-byte ceiling
 - [ ] 1.3 Commit as `chore(openspec): remind for the unassisted estimate at new and propose workflow start (#113)` — the config edit alone, specs zone (task-checkbox updates may ride along; `tasks.md` is zone-neutral)
 
 ## 2. The filer-checklist note (code zone)
