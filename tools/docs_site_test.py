@@ -45,6 +45,20 @@ def _reference_roots(repo_root: Path) -> dict[str, Path]:
     }
 
 
+# A realistic changelog page: the kit's release record, headed by its
+# H1 — the title source for the Reference list's changelog entry.
+_CHANGELOG_PAGE = (
+    "# Changelog\n"
+    "\n"
+    "All notable changes to the kit are documented in this file.\n"
+    "\n"
+    "## [1.2.3] - 2026-12-24\n"
+    "\n"
+    "### Added\n"
+    "- Stage the changelog in the documentation site (#116).\n"
+)
+
+
 class RewriteOutOfTreeLinksTest(unittest.TestCase):
     def test_resolves_glossary_link_to_the_staged_reference_page(self):
         rewritten, _ = docs_site.rewrite_out_of_tree_links(
@@ -281,6 +295,19 @@ class RewritePageLinksTest(unittest.TestCase):
             "(reference/CONTRIBUTING.md#pull-requests).",
         )
 
+    def test_resolves_escaping_changelog_links_to_the_staged_page(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "Each release's body is its [changelog](../CHANGELOG.md) section.",
+            REPO_URL,
+            "docs/usage.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "Each release's body is its [changelog]"
+            "(reference/CHANGELOG.md) section.",
+        )
+        self.assertEqual(count, 1)
+
     def test_keeps_look_alike_paths_on_the_github_tier(self):
         rewritten, count = docs_site.rewrite_page_links(
             "The [backup](../CONTRIBUTING.md.bak) is not a staged page.",
@@ -291,6 +318,20 @@ class RewritePageLinksTest(unittest.TestCase):
             rewritten,
             "The [backup]"
             "(https://github.com/DUNE/hep-metadex/blob/main/CONTRIBUTING.md.bak)"
+            " is not a staged page.",
+        )
+        self.assertEqual(count, 1)
+
+    def test_keeps_changelog_look_alike_paths_on_the_github_tier(self):
+        rewritten, count = docs_site.rewrite_page_links(
+            "The [backup](../CHANGELOG.md.bak) is not a staged page.",
+            REPO_URL,
+            "docs/usage.md",
+        )
+        self.assertEqual(
+            rewritten,
+            "The [backup]"
+            "(https://github.com/DUNE/hep-metadex/blob/main/CHANGELOG.md.bak)"
             " is not a staged page.",
         )
         self.assertEqual(count, 1)
@@ -1217,11 +1258,11 @@ class StageSingleFileRootTest(unittest.TestCase):
     """Single-file staging into the mirrored reference/ tree (design D1).
 
     stage_single_file_root stages one repository-root Markdown file —
-    CONTRIBUTING.md — at ``reference/<repo_path>``, rewriting its links
-    by the two-tier rule from that repository path, exactly as a
-    directory root stages its pages. A missing source stages nothing,
-    mirroring the missing-root behavior, and the source file is never
-    modified.
+    CONTRIBUTING.md, and CHANGELOG.md as the second single-file root —
+    at ``reference/<repo_path>``, rewriting its links by the two-tier
+    rule from that repository path, exactly as a directory root stages
+    its pages. A missing source stages nothing, mirroring the
+    missing-root behavior, and the source file is never modified.
     """
 
     def test_stages_the_file_with_its_links_rewritten_from_the_repo_path(self):
@@ -1272,6 +1313,58 @@ class StageSingleFileRootTest(unittest.TestCase):
             )
             self.assertEqual((pages, rewritten), (0, 0))
             self.assertFalse((staging / "reference" / "CONTRIBUTING.md").exists())
+
+    def test_stages_changelog_at_the_mirrored_reference_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = (
+                "# Changelog\n"
+                "\n"
+                "The format follows [Keep a Changelog]"
+                "(https://keepachangelog.com/en/1.1.0/), and every entry "
+                "references its change issues ([ADR-0009]"
+                "(adr/0009-distribute-workflow-scaffolding-as-versioned-kit-releases.md)).\n"
+                "\n"
+                "## [1.2.2] - 2026-12-06\n"
+                "\n"
+                "[1.2.2]: https://github.com/DUNE/hep-metadex/releases/tag/v1.2.2\n"
+            )
+            _write_files(root, {"CHANGELOG.md": text})
+            staging = root / ".site-src"
+            pages, rewritten = docs_site.stage_single_file_root(
+                root / "CHANGELOG.md", "CHANGELOG.md", staging, REPO_URL
+            )
+            staged = (
+                staging / "reference" / "CHANGELOG.md"
+            ).read_text(encoding="utf-8")
+            self.assertEqual(staged, text)
+            self.assertEqual((pages, rewritten), (1, 0))
+
+    def test_never_modifies_the_changelog_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = (
+                "# Changelog\n"
+                "\n"
+                "Every entry references its change issues ([ADR-0009]"
+                "(adr/0009-distribute-workflow-scaffolding-as-versioned-kit-releases.md)).\n"
+            )
+            source = root / "CHANGELOG.md"
+            _write_files(root, {source.name: text})
+            docs_site.stage_single_file_root(
+                source, "CHANGELOG.md", root / ".site-src", REPO_URL
+            )
+            self.assertEqual(source.read_text(encoding="utf-8"), text)
+
+    def test_skips_a_missing_changelog_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staging = root / ".site-src"
+            pages, rewritten = docs_site.stage_single_file_root(
+                root / "CHANGELOG.md", "CHANGELOG.md", staging, REPO_URL
+            )
+            self.assertEqual((pages, rewritten), (0, 0))
+            self.assertFalse((staging / "reference" / "CHANGELOG.md").exists())
 
 
 class StageReferenceContentTest(unittest.TestCase):
@@ -1397,23 +1490,35 @@ class StageReferenceContentTest(unittest.TestCase):
 
 
 class DeriveReferenceNavTest(unittest.TestCase):
-    """The derived Reference section over the staged reference tree (design D5).
+    """The derived Reference section over the staged reference tree (design D2/D5).
 
     derive_reference_nav reads the staged ``reference/`` tree and returns
     the appended Reference section — Glossary, ADRs, Specifications,
     Change Archive — with deterministic titles (the page's first heading
     when it is an H1; artifact-plus-change labels for the H2-starting
     planning artifacts) and deterministic order, or None when no
-    reference pages are staged. Staged paths are relative to the staging
-    root, and no staged file is modified: titles live in the derived
-    config only.
+    reference pages are staged. A staged CHANGELOG.md rides in that list
+    as a direct titled entry — no subsection wrapper — between the
+    Specifications and Change Archive subsections, keeping that position
+    when the Specifications subsection stages nothing, and appearing
+    only when the changelog page stages. Staged paths are relative to
+    the staging root, and no staged file is modified: titles live in the
+    derived config only.
     """
 
     def _stage(self, root: Path, files: dict[str, str]) -> Path:
-        """Write a fake four-root tree under root, stage it, return staging."""
+        """Write a fake four-root tree under root, stage it, return staging.
+
+        The changelog single-file root stages alongside the four
+        directory roots; a tree without CHANGELOG.md stages no
+        changelog page, mirroring the missing-root skip.
+        """
         _write_files(root, files)
         staging = root / ".site-src"
         docs_site.stage_reference_content(_reference_roots(root), staging, REPO_URL)
+        docs_site.stage_single_file_root(
+            root / "CHANGELOG.md", "CHANGELOG.md", staging, REPO_URL
+        )
         return staging
 
     def test_lists_the_four_subsections_in_order(self):
@@ -1878,6 +1983,191 @@ class DeriveReferenceNavTest(unittest.TestCase):
             },
         )
 
+    def test_carries_the_staged_changelog_between_specifications_and_archive(self):
+        change = "2026-11-20-modernize-docs-site-theme"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "CHANGELOG.md": _CHANGELOG_PAGE,
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
+                        "# ADR-0007: Publish the documentation site\n"
+                    ),
+                    "openspec/specs/docs-site/spec.md": "# Docs Site Specification\n",
+                    f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                },
+                {
+                    "ADRs": [
+                        {
+                            "ADR-0007: Publish the documentation site": (
+                                "reference/adr/"
+                                "0007-publish-zensical-docs-site-on-github-pages.md"
+                            )
+                        }
+                    ]
+                },
+                {
+                    "Specifications": [
+                        {
+                            "Docs Site Specification": (
+                                "reference/openspec/specs/docs-site/spec.md"
+                            )
+                        }
+                    ]
+                },
+                {"Changelog": "reference/CHANGELOG.md"},
+                {
+                    "Change Archive": [
+                        {
+                            change: [
+                                {
+                                    f"Proposal — {change}": (
+                                        f"reference/openspec/changes/archive/"
+                                        f"{change}/proposal.md"
+                                    )
+                                }
+                            ]
+                        }
+                    ]
+                },
+            ],
+        )
+
+    def test_titles_the_staged_changelog_entry_by_its_h1_heading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "CHANGELOG.md": (
+                        "# Release History\n"
+                        "\n"
+                        "All notable changes to the kit are documented in this "
+                        "file.\n"
+                    ),
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                },
+                {"Release History": "reference/CHANGELOG.md"},
+            ],
+        )
+
+    def test_keeps_the_changelog_position_when_specifications_pages_are_absent(self):
+        change = "2026-11-20-modernize-docs-site-theme"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "CHANGELOG.md": _CHANGELOG_PAGE,
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                },
+                {"Changelog": "reference/CHANGELOG.md"},
+                {
+                    "Change Archive": [
+                        {
+                            change: [
+                                {
+                                    f"Proposal — {change}": (
+                                        f"reference/openspec/changes/archive/"
+                                        f"{change}/proposal.md"
+                                    )
+                                }
+                            ]
+                        }
+                    ]
+                },
+            ],
+        )
+
+    def test_omits_the_changelog_entry_when_the_page_does_not_stage(self):
+        change = "2026-11-20-modernize-docs-site-theme"
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
+                        "# ADR-0007: Publish the documentation site\n"
+                    ),
+                    "openspec/specs/docs-site/spec.md": "# Docs Site Specification\n",
+                    f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
+                },
+            )
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "Glossary": [
+                        {"Glossary: Domain Terms": "reference/glossary/domain.md"}
+                    ]
+                },
+                {
+                    "ADRs": [
+                        {
+                            "ADR-0007: Publish the documentation site": (
+                                "reference/adr/"
+                                "0007-publish-zensical-docs-site-on-github-pages.md"
+                            )
+                        }
+                    ]
+                },
+                {
+                    "Specifications": [
+                        {
+                            "Docs Site Specification": (
+                                "reference/openspec/specs/docs-site/spec.md"
+                            )
+                        }
+                    ]
+                },
+                {
+                    "Change Archive": [
+                        {
+                            change: [
+                                {
+                                    f"Proposal — {change}": (
+                                        f"reference/openspec/changes/archive/"
+                                        f"{change}/proposal.md"
+                                    )
+                                }
+                            ]
+                        }
+                    ]
+                },
+            ],
+        )
+
     def test_adds_no_front_matter_to_any_staged_file(self):
         files = {
             "glossary/domain.md": "# Glossary: Domain Terms\n",
@@ -1898,24 +2188,30 @@ class DeriveReferenceNavTest(unittest.TestCase):
 
 
 class DeriveGeneratedNavTest(unittest.TestCase):
-    """The ordered generated sections: Contributing, then Reference (design D4).
+    """The ordered generated sections: Contributing, then Reference (design D2/D4).
 
     derive_generated_nav reads the staged tree and returns the generated
     nav sections as an ordered list: the Contributing section first —
-    one entry per staged single-file root, the section title carried by
-    the derivation and the entry titled by the existing H1 rule — then
-    the Reference section :func:`derive_reference_nav` builds. A section
-    with no staged pages is omitted, and when neither has any the
-    derivation returns None so the caller appends nothing.
+    one section per single-file root the derivation titles, its one
+    entry titled by the existing H1 rule — then the Reference section
+    :func:`derive_reference_nav` builds. The staged changelog generates
+    no top-level section of its own: it rides inside the Reference
+    section, so the Contributing section keeps its position and shape
+    when the changelog stages. A section with no staged pages is
+    omitted, and when neither has any the derivation returns None so
+    the caller appends nothing.
     """
 
     def _stage(self, root: Path, files: dict[str, str]) -> Path:
-        """Write a fake file root plus reference roots under root, stage both."""
+        """Write fake single-file and reference roots under root, stage all."""
         _write_files(root, files)
         staging = root / ".site-src"
         docs_site.stage_reference_content(_reference_roots(root), staging, REPO_URL)
         docs_site.stage_single_file_root(
             root / "CONTRIBUTING.md", "CONTRIBUTING.md", staging, REPO_URL
+        )
+        docs_site.stage_single_file_root(
+            root / "CHANGELOG.md", "CHANGELOG.md", staging, REPO_URL
         )
         return staging
 
@@ -1962,6 +2258,54 @@ class DeriveGeneratedNavTest(unittest.TestCase):
         self.assertEqual(
             nav[0],
             {"Contributing": [{"Contribution Guide": "reference/CONTRIBUTING.md"}]},
+        )
+
+    def test_adds_no_top_level_changelog_section_when_the_changelog_stages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "CONTRIBUTING.md": "# Contributing\n",
+                    "CHANGELOG.md": _CHANGELOG_PAGE,
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                },
+            )
+            nav = docs_site.derive_generated_nav(staging)
+        self.assertEqual(
+            nav,
+            [
+                {"Contributing": [{"Contributing": "reference/CONTRIBUTING.md"}]},
+                {
+                    "Reference": [
+                        {
+                            "Glossary": [
+                                {
+                                    "Glossary: Domain Terms": (
+                                        "reference/glossary/domain.md"
+                                    )
+                                }
+                            ]
+                        },
+                        {"Changelog": "reference/CHANGELOG.md"},
+                    ]
+                },
+            ],
+        )
+
+    def test_keeps_the_contributing_section_first_when_the_changelog_stages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = self._stage(
+                Path(tmp),
+                {
+                    "CONTRIBUTING.md": "# Contributing\n",
+                    "CHANGELOG.md": _CHANGELOG_PAGE,
+                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                },
+            )
+            nav = docs_site.derive_generated_nav(staging)
+        self.assertEqual(
+            nav[0],
+            {"Contributing": [{"Contributing": "reference/CONTRIBUTING.md"}]},
         )
 
     def test_omits_reference_when_only_the_file_root_is_staged(self):
