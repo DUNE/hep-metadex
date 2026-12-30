@@ -146,6 +146,9 @@ The board is surfaced from this site's project pages.
 If the maintainer did not file the issue, they add the estimate before work
 starts; an issue that reaches close without one simply is not measured.
 
+The propose workflow reminds for the estimate when the label is missing —
+the last clean moment to add it.
+
 ### If you maintain the board
 
 **Fields** — create six fields on project #43 with the board's `+` →

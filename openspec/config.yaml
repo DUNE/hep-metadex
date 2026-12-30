@@ -8,6 +8,8 @@ context: |
   Use senior-dev sub-agent for all src related work and senior-qa for acceptance tests.
   Do not optimize the batch the tasks for senior-dev and senior-qa, call them as many times as necessary in smaller batches as dev and qa work may be interleaved.
 
+  Estimate reminder: when a new or propose workflow starts on an issue named by number or linked in the intent, check the issue body for the pinned estimate label — **Estimate:** N days unassisted with a decimal number; a label that does not parse in that format counts as missing. If missing, prompt the maintainer once before the issue branch is cut: link the rubric section of docs/measurement.md, ask for their number, never suggest one. On their answer, add the label to the issue body in the pinned format; if the body cannot be edited, say so and proceed. A decline proceeds without blocking — an unestimated change is simply unmeasured. When the label is present, proceed silently and never surface it. No named or linked issue, no prompt.
+
 rules:
   proposal:
     - Must use grill-me skill
