@@ -18,7 +18,7 @@ Stakeholders: HSF evaluators and adopter maintainers (read one project name acro
 flowchart TD
     corpus["Non-archived markdown corpus<br/>166 slug-matching lines / 28 files<br/>50 prose renamed, 93 identifiers kept, 23 adjudicated"] --> site["Documentation site<br/>docs/ in place + staged reference roots (ADR-0014)"]
     chrome["Site chrome<br/>zensical.toml site_name + header comment<br/>tools/docs_site.py docstring"] --> site
-    cmd["Kit-owned Bootstrap command source<br/>hep-metadex-bootstrap.md prose renamed"] --> bump[".metadex-kit 1.2.1 -> 1.2.2<br/>+ CHANGELOG [1.2.2] Fixed entry (#61)"]
+    cmd["Kit-owned Bootstrap command source<br/>hep-metadex-bootstrap.md prose renamed"] --> bump[".metadex-kit 1.2.1 -> 1.2.2<br/>+ CHANGELOG [1.2.2] Fixed entry (#35;61)"]
     site --> readers["HSF evaluators, adopter maintainers"]
     bump -->|"PR merge to main, human review gate"| rel["Release workflow cuts v1.2.2<br/>bundle + standalone command asset<br/>same filename, new checksum"]
     rel --> adopters["Experiment repositories<br/>next scaffolding sync"]

@@ -15,7 +15,7 @@ flowchart LR
         TC["maintainer toolchain — Python 3.14 via uv: pyproject.toml, .python-version, uv.lock"]
     end
     EXP["experiment repositories — dune-metadex today, EIC and sPHENIX next"]
-    FUT["Zensical docs build (#22)"]
+    FUT["Zensical docs build (#35;22)"]
     MAINT -->|"uv sync, uv run"| TC
     SPECS ==>|"read-only spec index (Store reference)"| EXP
     KIT ==>|"template install"| EXP

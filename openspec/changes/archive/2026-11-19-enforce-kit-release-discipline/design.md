@@ -109,7 +109,7 @@ sequenceDiagram
     participant G as kit_release_gate.py
     participant R as published releases
     A->>G: uv run tools/kit_release_gate.py 35
-    G->>G: find merged commits carrying (#35)
+    G->>G: find merged commits carrying (no. 35)
     G->>G: per-commit diff against the manifest paths
     alt no kit-touching commits
         G->>A: pass — no release required
