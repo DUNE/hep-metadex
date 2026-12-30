@@ -16,6 +16,7 @@ rules:
   design:
     - Must use c4-diagrams skill
     - Must use glossary skill
+    - Must run the repo Mermaid lint on any design artifact carrying Mermaid diagrams (uv run tools/mermaid_lint.py <artifact>) and land zero findings before the design stage completes
   adr:
     - Must use architectural-decision-records skill
   specs:

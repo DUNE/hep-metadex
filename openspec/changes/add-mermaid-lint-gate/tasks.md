@@ -35,11 +35,11 @@
 ## 3. Carrier workflow (code zone)
 
 - [x] 3.1 Via the senior-dev subagent: create `.github/workflows/mermaid-lint.yml` — workflow name "Mermaid lint"; triggers `pull_request:`, `push: branches: [main]`, and `workflow_dispatch:`; `permissions: contents: read`; the DUNE-policy header comment; `actions/checkout@v7` (the ADR-0011 unified pin), shallow by default; one run step invoking `python3 tools/mermaid_lint.py` — stdlib-only, so no toolchain setup and no Actions beyond the pinned checkout (design D8; spec: `mermaid-lint-gate`, "The gate runs blocking on every pull request and push to main")
-- [ ] 3.2 Commit as `ci(gate): run the mermaid lint on pull requests and pushes to main (#99)` — the workflow only
+- [x] 3.2 Commit as `ci(gate): run the mermaid lint on pull requests and pushes to main (#99)` — the workflow only
 
 ## 4. Authoring rule, maintainer docs, glossary (specs zone, then code zone)
 
-- [ ] 4.1 Via the senior-dev subagent, specs zone: add the design-stage rule to `openspec/config.yaml`'s `rules: design:` list — requiring design artifacts that carry Mermaid diagrams to pass the lint at authoring time, naming the tool and its invocation (`uv run tools/mermaid_lint.py <artifact>`), zero findings before the design stage completes (design D9; spec: `mermaid-lint-gate`, "The design-stage authoring rule makes the gate the backstop")
+- [x] 4.1 Via the senior-dev subagent, specs zone: add the design-stage rule to `openspec/config.yaml`'s `rules: design:` list — requiring design artifacts that carry Mermaid diagrams to pass the lint at authoring time, naming the tool and its invocation (`uv run tools/mermaid_lint.py <artifact>`), zero findings before the design stage completes (design D9; spec: `mermaid-lint-gate`, "The design-stage authoring rule makes the gate the backstop")
 - [ ] 4.2 Commit as `chore(openspec): require mermaid-bearing design artifacts to pass the mermaid lint (#99)` — the config edit, specs zone, separate from every code-zone commit (task-checkbox updates may ride along; `tasks.md` is zone-neutral)
 - [ ] 4.3 Code zone: record the gate in `docs/maintainer.md` — a divergence-manifest row for `.github/workflows/mermaid-lint.yml` plus `tools/mermaid_lint.py` as repo-local maintainer automation that never ships (the `agent-pin-gate.yml`/`tools/agent_pin_gate.py` row pattern), and a Repository Configuration bullet stating what the lint checks, where it runs, and what its failure means (design D11; spec: `mermaid-lint-gate`, "Gate documentation in the maintainer guide")
 - [ ] 4.4 Code zone: add the glossary term **Mermaid lint gate** to `glossary/technical.md` — the lint, its carrier workflow, and its design-stage rule, repo-local and never shipped (design D11; the glossary skill's standing convention)
