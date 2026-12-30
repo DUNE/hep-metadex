@@ -8,13 +8,13 @@ Stakeholders: contributors and agents running propose/continue/apply workflows (
 
 ```mermaid
 flowchart TD
-    iss["Issue #42 — one issue tracks the whole lifecycle"]
+    iss["Issue #35;42 — one issue tracks the whole lifecycle"]
     gate["Before propose (AMENDED): cut 42-add-data-catalog from main,<br/>ask-first, before the first commit"]
     plan["Planning on 42-add-data-catalog:<br/>proposal → specs → design → adr → tasks"]
     ppr["Planning PR → merge to main (merge gate 1, unchanged)"]
     impl["Apply on 42-apply-add-data-catalog,<br/>cut from main after the planning merge (unchanged)"]
     ipr["Implementation PR → merge to main (merge gate 2, unchanged)"]
-    arc["Archive from main: sync, then the lifecycle's one<br/>direct metadata commit — Closes #42 (unchanged)"]
+    arc["Archive from main: sync, then the lifecycle's one<br/>direct metadata commit — Closes #35;42 (unchanged)"]
     skill["openspec-git-discipline skill<br/>(two amended gates, forked from template)"]
     adopt["Experiment repositories<br/>(inherit via scaffolding sync)"]
     iss --> gate --> plan --> ppr --> impl --> ipr --> arc

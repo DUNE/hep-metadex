@@ -80,11 +80,11 @@ sequenceDiagram
     alt secret missing or invalid
         WF->>CK: advisory annotation (green exit)
     else
-        WF->>WF: parse terminal (#N) from env-carried title
+        WF->>WF: parse terminal (no. N) from env-carried title
         alt no valid terminal suffix
             WF->>CK: no additions (green exit)
         else
-            WF->>API: issue(#N) projectItems + PR projectItems
+            WF->>API: issue(no. N) projectItems + PR projectItems
             alt reference unresolvable
                 WF->>CK: advisory naming the number (green exit)
             else
