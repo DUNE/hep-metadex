@@ -15,11 +15,13 @@ docs pages, and every other target — including trailing-slash
 directory targets — becomes an absolute GitHub blob URL derived from
 the ``repo_url`` setting of the committed ``zensical.toml`` — then
 derives the generated nav sections in order — Contributing over the
-staged single-file root, then Reference over the staged reference
-pages — and drives Zensical against a derived config whose nav carries
-the committed docs sections plus those appended generated sections, so
-the strict build sees only pages, links, and navigation it can
-resolve.
+staged single-file roots the section-title table names, then Reference
+over the staged reference pages with the remaining single-file root
+(``CHANGELOG.md``) riding inside as a direct entry after the
+Specifications subsection — and drives Zensical against a derived
+config whose nav carries the committed docs sections plus those
+appended generated sections, so the strict build sees only pages,
+links, and navigation it can resolve.
 
 Usage (from the repository root):
 
@@ -96,12 +98,19 @@ _REFERENCE_NAV_SECTIONS = (
     ("openspec/specs", "Specifications"),
     (_ARCHIVE_REPO_DIR, "Change Archive"),
 )
-# The nav section title each staged single-file root derives in the
+# The nav section title a staged single-file root derives in the
 # generated nav (design D4) — the same configuration-carries-titles
 # pattern as _REFERENCE_NAV_SECTIONS, keyed by the file root's
-# repository path. Each section lists one entry: the root's staged
-# page, titled by the existing H1 rule.
+# repository path: a root earns a top-level section exactly when this
+# table titles it. Each section lists one entry: the root's staged
+# page, titled by the existing H1 rule. Roots the table leaves
+# untitled place inside the Reference section instead, via the
+# flat-entry table below.
 _FILE_NAV_SECTION_TITLES = {"CONTRIBUTING.md": "Contributing"}
+# Single-file in-site roots that place inside the Reference section
+# as direct page entries (design D2): repo path -> the
+# _REFERENCE_NAV_SECTIONS repo-prefix the entry follows.
+_REFERENCE_FLAT_FILES = {"CHANGELOG.md": "openspec/specs"}
 # The canonical archive artifacts (design D2) in their fixed nav order,
 # with the label each takes when the page's first heading is not an H1.
 _ARCHIVE_ARTIFACT_LABELS = {
@@ -503,33 +512,57 @@ def derive_reference_nav(staging_dir: Path) -> dict | None:
     derived config appends after the committed docs-only nav (design
     D5): ``{"Reference": [Glossary, ADRs, Specifications, Change
     Archive]}``, every staged page a titled entry whose path is relative
-    to the staging root. Subsections with no staged pages are omitted,
-    and when no reference pages staged at all the function returns None
-    so the caller appends nothing. Titles are deterministic — the page's
-    first Markdown heading when it is an H1, ``"<Artifact> —
+    to the staging root. Single-file in-site roots named by
+    _REFERENCE_FLAT_FILES (design D2) ride inside the list as direct
+    page entries — ``{title: staged path}`` under the existing H1
+    title rule, no subsection wrapper — placed immediately after the
+    subsection their anchor names in _REFERENCE_NAV_SECTIONS: the
+    anchor is matched by repository prefix, a table fact rather than a
+    staging fact, so an entry keeps its position even when the anchor
+    subsection staged no pages. Subsections with no staged pages are
+    omitted, and when the list would be empty the function returns
+    None so the caller appends nothing. Titles are deterministic — the
+    page's first Markdown heading when it is an H1, ``"<Artifact> —
     <change-dir>"`` for canonical archive artifacts starting below an
     H1 — and so is the order: flat subsections sort by staged path,
     Change Archive groups sort by change directory with each group
     listing proposal, design, adr, tasks, then its remaining pages by
-    staged path. Staged files are only read: titles live in the derived
+    staged path, and flat files sharing one anchor sort by repository
+    path. Staged files are only read: titles live in the derived
     config, never in front-matter.
     """
     reference_dir = staging_dir / _REFERENCE_PREFIX
     if not reference_dir.is_dir():
         return None
+    flat_files_by_anchor: dict[str, list[str]] = {}
+    for repo_path, anchor in _REFERENCE_FLAT_FILES.items():
+        flat_files_by_anchor.setdefault(anchor, []).append(repo_path)
     subsections = []
     for repo_prefix, section_title in _REFERENCE_NAV_SECTIONS:
         section_root = reference_dir / repo_prefix
-        if not section_root.is_dir():
-            continue
-        pages = sorted(section_root.rglob("*.md"), key=lambda path: path.as_posix())
-        if not pages:
-            continue
-        if repo_prefix == _ARCHIVE_REPO_DIR:
-            entries = _change_archive_entries(pages, staging_dir)
-        else:
-            entries = [_reference_page_entry(page, staging_dir) for page in pages]
-        subsections.append({section_title: entries})
+        if section_root.is_dir():
+            pages = sorted(section_root.rglob("*.md"), key=lambda path: path.as_posix())
+            if pages:
+                if repo_prefix == _ARCHIVE_REPO_DIR:
+                    entries = _change_archive_entries(pages, staging_dir)
+                else:
+                    entries = [
+                        _reference_page_entry(page, staging_dir) for page in pages
+                    ]
+                subsections.append({section_title: entries})
+        # The anchor's position is a table fact, not a staging fact:
+        # the flat entries follow it whether or not the subsection
+        # staged.
+        subsections.extend(
+            _reference_flat_entries(
+                flat_files_by_anchor.pop(repo_prefix, []), staging_dir
+            )
+        )
+    # Flat files whose anchor names no table position emit after the
+    # last subsection — defensive determinism; every anchor names one
+    # today.
+    for repo_paths in flat_files_by_anchor.values():
+        subsections.extend(_reference_flat_entries(repo_paths, staging_dir))
     if not subsections:
         return None
     return {"Reference": subsections}
@@ -646,19 +679,40 @@ def _change_archive_entries(pages: list[Path], staging_dir: Path) -> list[dict]:
     return entries
 
 
+def _reference_flat_entries(repo_paths: list[str], staging_dir: Path) -> list[dict]:
+    """The flat page entries one anchor position contributes (design D2).
+
+    Each single-file in-site root listed in _REFERENCE_FLAT_FILES
+    places inside the Reference list as a direct page entry —
+    ``{title: staged path}`` under the existing H1 title rule, no
+    subsection wrapper. A root whose page did not stage emits nothing;
+    roots sharing one anchor sort by repository path.
+    """
+    entries = []
+    for repo_path in sorted(repo_paths):
+        page = staging_dir / _staged_page_path(repo_path)
+        if not page.is_file():
+            continue
+        entries.append(_reference_page_entry(page, staging_dir))
+    return entries
+
+
 def derive_generated_nav(staging_dir: Path) -> list[dict] | None:
     """Derive the generated nav sections: Contributing, then Reference.
 
     Walks the staged tree and returns the generated sections in order
     (design D4): the Contributing section first — one section per
-    staged single-file root, its title carried by the derivation table
-    and its one entry titled by the existing H1 rule — then the
-    Reference section :func:`derive_reference_nav` builds, unchanged.
+    staged single-file root the section-title table
+    (_FILE_NAV_SECTION_TITLES) names, a root earning a top-level
+    section exactly when the table titles it, each section's one entry
+    titled by the existing H1 rule — then the Reference section
+    :func:`derive_reference_nav` builds, with the remaining
+    single-file roots (design D2) riding inside it as flat entries.
     A section with no staged pages is omitted, and when neither has
     any the derivation returns None so the caller appends nothing.
     """
     sections: list[dict] = []
-    for repo_path in _IN_SITE_FILES:
+    for repo_path in _FILE_NAV_SECTION_TITLES:
         page = staging_dir / _staged_page_path(repo_path)
         if not page.is_file():
             continue
