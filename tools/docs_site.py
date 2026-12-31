@@ -6,7 +6,11 @@ canonical planning artifacts only) and the single-file in-site roots
 ``CONTRIBUTING.md`` and ``CHANGELOG.md`` at the repository root into a
 scratch ``.site-src/`` tree,
 the reference content mirroring repository paths under ``reference/``,
-and rewrites every relative inline link by the two-tier rule —
+presentation-transforming every staged glossary page — the pages whose
+repository path sits under the ``glossary/`` in-site root — into
+alphabetized per-term H2 blocks ahead of the rewrite, and rewrites
+every relative inline link by the two-tier rule over the transformed
+text —
 non-relative targets (scheme-absolute URLs, ``mailto:``, pure
 ``#fragment`` links, and ``/``-root-absolute paths) pass through
 untouched, targets under the in-site reference roots resolve to the
@@ -21,13 +25,15 @@ over the staged reference pages with the remaining single-file root
 Specifications subsection — and drives Zensical against a derived
 config whose nav carries the committed docs sections plus those
 appended generated sections, so the strict build sees only pages,
-links, and navigation it can resolve. The wrapper also carries the
-glossary presentation transform, :func:`transform_glossary_page` — a
-pure function over a glossary page's Markdown that re-emits the page's
-four-column term table as alphabetized per-term H2 blocks — the
-heading shape the theme's on-page navigation lists — each block a
-two-column Field/Content mini-table carrying the source row's
-Definition, Use When, and Avoid cells verbatim.
+links, and navigation it can resolve. The glossary presentation
+transform, :func:`transform_glossary_page`, is a pure function over a
+glossary page's Markdown that re-emits the page's four-column term
+table as alphabetized per-term H2 blocks — the heading shape the
+theme's on-page navigation lists — each block a two-column
+Field/Content mini-table carrying the source row's Definition, Use
+When, and Avoid cells verbatim; running ahead of the link rewrite, it
+leaves the ``glossary/`` sources in the kit-mandated flat table while
+the staged copy alone gains the heading entries.
 
 Usage (from the repository root):
 
@@ -65,13 +71,18 @@ _NON_RELATIVE_TARGET = re.compile(r"(?:[A-Za-z][A-Za-z0-9+.-]*:|#|/)")
 # A fenced code block delimiter: ``` (optionally indented up to three
 # spaces, optionally with an info string after the backticks).
 _FENCE_LINE = re.compile(r"^\s{0,3}```")
+# The glossary in-site root: the one root whose staged pages run
+# through the glossary presentation transform ahead of the link
+# rewrite (design D1). The trailing slash keeps the prefix from
+# swallowing look-alike paths, exactly as the root entries below.
+_GLOSSARY_ROOT = "glossary/"
 # The repository roots whose content stages as site pages under
 # reference/, mirroring repository paths (design D1). A link target
 # resolved against the page's repository path lands on the staged-page
 # tier under one of these roots, on the staged docs page under docs/,
 # and on the GitHub tier anywhere else (design D3).
 _IN_SITE_ROOTS = (
-    "glossary/",
+    _GLOSSARY_ROOT,
     "adr/",
     "openspec/specs/",
     "openspec/changes/archive/",
@@ -543,16 +554,36 @@ def _toml_string(value: str) -> str:
     return f'"{escaped}"'
 
 
+def _is_glossary_page(repo_path: str) -> bool:
+    """True when a staged page's repository path sits under ``glossary/``.
+
+    The glossary presentation transform's input identification (design
+    D1) is path-based, not content-based: a page is a glossary page
+    because it stages from the glossary in-site root — the root the
+    kit's glossary skill owns — so a future third glossary file
+    auto-transforms while a four-column table under any other
+    reference root never does.
+    """
+    return repo_path.startswith(_GLOSSARY_ROOT)
+
+
 def _stage_markdown_page(
     source: Path, repo_path: str, target: Path, repo_url: str
 ) -> int:
     """Copy one Markdown page into the staged tree, rewriting its links.
 
     The page's repository path drives the two-tier resolution, so docs
-    pages and reference pages share the rule (design D3). The source is
-    never modified. Returns the number of links rewritten.
+    pages and reference pages share the rule (design D3). A glossary
+    page — ``repo_path`` under the glossary in-site root — is first
+    presentation-transformed (design D1): the transform re-emits the
+    page's term table as per-term heading blocks, and the rewrite then
+    runs over the transformed text, so its guarantees hold over
+    exactly the text written to the staged tree. The source is never
+    modified. Returns the number of links rewritten.
     """
     text = source.read_text(encoding="utf-8")
+    if _is_glossary_page(repo_path):
+        text = transform_glossary_page(text)
     staged, count = rewrite_page_links(text, repo_url, repo_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(staged, encoding="utf-8")
