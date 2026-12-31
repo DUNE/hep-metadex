@@ -16,9 +16,9 @@
 
 ## 3. Site wiring and glossary entry (code zone)
 
-- [ ] 3.1 Add the committed-nav entry `{ "Docs Style Guide" = "style-guide.md" }` to `zensical.toml`'s Maintainers section, after the Enhancement Measurement entry — the page carries no front-matter; the title lives in configuration (design D4; spec: `docs-style-guide`, "Site publication of the guide"; `docs-site`, "Site landing page and full navigation")
-- [ ] 3.2 Add the "Docs style guide" row to `glossary/technical.md` — definition, use-when (the governed rule set for this repository's docs pages), avoid (the site, the series changes, adopter-local style guides) — beside the **documentation site** entry (design D6; spec: "Docs style guide glossed")
-- [ ] 3.3 Commit as `docs(site): publish the docs style guide in the Maintainers nav and gloss the term (#106)` — code zone
+- [x] 3.1 Add the committed-nav entry `{ "Docs Style Guide" = "style-guide.md" }` to `zensical.toml`'s Maintainers section, after the Enhancement Measurement entry — the page carries no front-matter; the title lives in configuration (design D4; spec: `docs-style-guide`, "Site publication of the guide"; `docs-site`, "Site landing page and full navigation")
+- [x] 3.2 Add the "Docs style guide" row to `glossary/technical.md` — definition, use-when (the governed rule set for this repository's docs pages), avoid (the site, the series changes, adopter-local style guides) — beside the **documentation site** entry (design D6; spec: "Docs style guide glossed")
+- [x] 3.3 Commit as `docs(site): publish the docs style guide in the Maintainers nav and gloss the term (#106)` — code zone
 
 ## 4. Kit release discipline (code zone)
 

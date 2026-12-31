@@ -42,6 +42,7 @@ nav = [
       { "Maintainer Guide" = "maintainer.md" },
       { "Intent Prompt Guidelines" = "intent-prompt-guidelines.md" },
       { "Enhancement Measurement" = "measurement.md" },
+      { "Docs Style Guide" = "style-guide.md" },
   ] },
 ]
 
