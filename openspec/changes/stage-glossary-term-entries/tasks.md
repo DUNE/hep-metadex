@@ -5,18 +5,18 @@
 - [x] 1.1 Via the senior-dev subagent: add failing cases to `tools/docs_site_test.py` for the transform's parse/sort/emit contract (design D2/D3/D5; spec: `docs-site`, "Glossary term presentation" — "A glossary page presents alphabetized term entries") — the round trip over a four-column table re-emits one H2 heading block per term under the page's H1 with a two-column Field/Content mini-table carrying Definition, Use When, and Avoid verbatim from the source row; ordering under the normalized key pins the issue's own prefix case ("Kit release" before "Kit release gate"), casefold, and hyphen-as-space ("Write-back" ordering by "write back"); and non-table page content passes through verbatim with the H1 first — red for the right reason: `tools/docs_site.py` has no glossary transform
 - [x] 1.2 Via the senior-dev subagent: add failing cases for the loud-failure contract (design D2/D4; spec: "A malformed table row fails the staging pass", "Duplicate casefolded terms fail the staging pass") — a row splitting to any cell count other than four, a glossary page carrying no four-column table, and two terms sharing the normalized key within one page each raise `DocsSiteError` naming the offender, while the same term appearing on both glossary pages does not (per-page scope) — red for the right reason: no transform exists to fail
 - [x] 1.3 Implement the transform in `tools/docs_site.py` — the parser, the normalized key, and the emitter as pure functions, docstrings updated — and confirm the new cases go green with the existing rewrite, staging, and nav cases unbroken (design D2/D3/D4/D5/D6)
-- [ ] 1.4 Commit as `feat(docs): present staged glossary terms as alphabetized heading entries (#117)` — `tools/docs_site.py` plus `tools/docs_site_test.py`; code zone, nothing under `openspec/` uncommitted alongside
+- [x] 1.4 Commit as `feat(docs): present staged glossary terms as alphabetized heading entries (#117)` — `tools/docs_site.py` plus `tools/docs_site_test.py`; code zone, nothing under `openspec/` uncommitted alongside
 
 ## 2. Composition in the staging pass — red first (code zone)
 
 - [x] 2.1 Via the senior-dev subagent: add failing cases for composition and staging (design D1; spec: "Links inside term content resolve by the two tiers", "Non-glossary staged pages are unaffected", "The glossary sources remain unedited", "A new source term stages without contributor discipline") — a staged glossary page carries the transform's blocks then the **two-tier link rewrite**'s results: a cell's relative ADR link resolves to the staged ADR page by mirrored geometry, fragments and fenced blocks untouched; the `glossary/` source file is never modified; a non-glossary reference page stages byte-identical to a pass without the transform, and a four-column table under another root does not transform (path-based identification over the **in-site root**); the nav title still derives from the page's H1 — red for the right reason: the staging path composes no transform today
 - [x] 2.2 Implement the composition in `tools/docs_site.py` — the transform applies to pages whose repository path sits under `glossary/`, before `rewrite_page_links` — and confirm green (design D1/D6)
-- [ ] 2.3 Commit as `feat(docs): compose the glossary transform into the staging pass before the link rewrite (#117)` — code zone
+- [x] 2.3 Commit as `feat(docs): compose the glossary transform into the staging pass before the link rewrite (#117)` — code zone
 
 ## 3. Config header comment (code zone)
 
 - [x] 3.1 Update `zensical.toml`'s header comment: the wrapper transforms staged glossary pages into alphabetized per-term heading entries before the two-tier rewrite; the committed nav and every setting stay unchanged, and the hosting-move edit set (`repo_url`, `site_url`, the avatar URL) is untouched (design, Migration Plan; issue deliverable)
-- [ ] 3.2 Commit as `docs(site): name the glossary presentation transform in the config header comment (#117)` — code zone
+- [x] 3.2 Commit as `docs(site): name the glossary presentation transform in the config header comment (#117)` — code zone
 
 ## 4. Strict-build verification on the transformed site (code zone)
 
