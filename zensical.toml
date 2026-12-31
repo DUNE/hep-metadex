@@ -5,9 +5,11 @@
 # tools/docs_site.py, which stages a rewritten copy of docs/ plus the four
 # reference roots (glossary/, adr/, openspec/specs/, openspec/changes/
 # archive/) and the single-file roots CONTRIBUTING.md and CHANGELOG.md at
-# the repository root, all mirrored under .site-src/reference/, rewrites
-# out-of-tree links two-tier — in-site roots resolve to the staged pages,
-# remaining roots to GitHub URLs (ADR-0014, ADR-0018) — and derives its
+# the repository root, all mirrored under .site-src/reference/,
+# presentation-transforms the staged glossary pages into alphabetized
+# per-term heading entries ahead of the rewrite, rewrites out-of-tree
+# links two-tier — in-site roots resolve to the staged pages, remaining
+# roots to GitHub URLs (ADR-0014, ADR-0018) — and derives its
 # own config (docs_dir -> .site-src, plus the generated Contributing and
 # Reference navigation sections, in that order — the staged changelog
 # riding inside Reference as a direct entry after Specifications) so the
