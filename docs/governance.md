@@ -9,7 +9,7 @@ purely infrastructure event ([ADR-0002](../adr/0002-dune-incubation-with-hsf-end
 
 | Decision | Who |
 |----------|-----|
-| [Common capability](../glossary/domain.md) specs and their changes (the store's `openspec/specs/` and `openspec/changes/`) | Store maintainers — any contributor may propose via [write-back](../glossary/domain.md); maintainers review and merge |
+| The store's specs and changes — [self-specs](../glossary/technical.md) and [common capability](../glossary/domain.md) specs alike (the store's `openspec/specs/` and `openspec/changes/`) | Store maintainers — any contributor may propose via [write-back](../glossary/domain.md); maintainers review and merge |
 | An [experiment repository](../glossary/domain.md)'s own specs, changes, and implementation | That experiment's team, alone — the store is read-only for them |
 | Durable architectural decisions | Anyone may propose; the decision lands as an ADR in `adr/` through a change's `adr` stage |
 | Terminology | Contributors, through glossary discipline (see [CONTRIBUTING.md](../CONTRIBUTING.md)) |

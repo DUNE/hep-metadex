@@ -4,7 +4,8 @@ The general-purpose reference for building experiment metadata management
 systems across high-energy physics, published as an
 [OpenSpec Store](glossary/technical.md): a standalone, registered OpenSpec
 repository whose [common capability](glossary/domain.md) specifications any
-experiment can consume read-only — plus the
+experiment can consume read-only, alongside the
+[self-specs](glossary/technical.md) describing its own machinery — plus the
 [workflow scaffolding](glossary/technical.md) (schema, skills, commands,
 subagents) that experiments install from a versioned kit release.
 
