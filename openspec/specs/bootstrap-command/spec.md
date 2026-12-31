@@ -5,8 +5,8 @@ The `/hep-metadex-bootstrap` command automates the documented agent-assisted boo
 
 ## Requirements
 
-### Requirement: Kit-shipped command
-The `/hep-metadex-bootstrap` command SHALL ship in the **workflow scaffolding** as an OpenCode command file at `.opencode/commands/hep-metadex-bootstrap.md` — zero-runtime agent instructions, not a script — carried in the kit bundle so it flows to **experiment repositories** by template install. The `hep-metadex` prefix keeps the kit's commands out of the bare `metadex-*` namespace adopters may claim for their own commands, and disambiguates them from the CLI-delivered `/opsx-*` lifecycle commands.
+### Requirement: Kit command carriage
+The `/hep-metadex-bootstrap` command SHALL ship in the **workflow scaffolding** as an OpenCode command file at `.opencode/commands/hep-metadex-bootstrap.md` — zero-runtime agent instructions, not a script — carried in the kit bundle so it flows to **experiment repositories** by versioned **kit release**. The `hep-metadex` prefix keeps the kit's commands out of the bare `metadex-*` namespace adopters may claim for their own commands, and disambiguates them from the CLI-delivered `/opsx-*` lifecycle commands.
 
 #### Scenario: The command ships in the kit bundle
 
@@ -16,10 +16,10 @@ When a reader lists the bundle's contents
 Then it contains .opencode/commands/hep-metadex-bootstrap.md alongside the CLI-delivered command files
 ```
 
-#### Scenario: A template install carries the command
+#### Scenario: A kit release install carries the command
 
 ```gherkin
-Given an experiment repository receiving the kit by template install
+Given an experiment repository receiving the kit from a versioned kit release
 When the install completes
 Then the repository's agent harness offers the /hep-metadex-bootstrap command
 ```
