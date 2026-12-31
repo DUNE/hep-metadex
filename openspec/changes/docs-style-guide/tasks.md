@@ -9,10 +9,10 @@
 
 ## 2. Pointers and manifest row (code zone)
 
-- [ ] 2.1 Add the explicit `AGENTS.md` pointer line to the guidance bullets — "When writing or editing docs pages, follow `docs/style-guide.md`." — in the file's terse register, no new authoring skill (design D3; spec: "Agent and contributor pointers", "An agent session finds the guide from AGENTS.md")
-- [ ] 2.2 Add the `CONTRIBUTING.md` "Documentation Style" section beside "Glossary Discipline" — two or three sentences linking `docs/style-guide.md` for contributors and reviewers (design D3; spec: "A contributor finds the guide from the contribution policy")
-- [ ] 2.3 Extend the `AGENTS.md` divergence-manifest row in `docs/maintainer.md`: the divergence cell gains the `docs/style-guide.md` pointer alongside the existing enumeration, keeping the row's remedy exhaustive (design D3; spec: "The divergence manifest covers the pointer")
-- [ ] 2.4 Commit as `docs(guidance): point agents and contributors at the docs style guide (#106)` — code zone
+- [x] 2.1 Add the explicit `AGENTS.md` pointer line to the guidance bullets — "When writing or editing docs pages, follow `docs/style-guide.md`." — in the file's terse register, no new authoring skill (design D3; spec: "Agent and contributor pointers", "An agent session finds the guide from AGENTS.md")
+- [x] 2.2 Add the `CONTRIBUTING.md` "Documentation Style" section beside "Glossary Discipline" — two or three sentences linking `docs/style-guide.md` for contributors and reviewers (design D3; spec: "A contributor finds the guide from the contribution policy")
+- [x] 2.3 Extend the `AGENTS.md` divergence-manifest row in `docs/maintainer.md`: the divergence cell gains the `docs/style-guide.md` pointer alongside the existing enumeration, keeping the row's remedy exhaustive (design D3; spec: "The divergence manifest covers the pointer")
+- [x] 2.4 Commit as `docs(guidance): point agents and contributors at the docs style guide (#106)` — code zone
 
 ## 3. Site wiring and glossary entry (code zone)
 

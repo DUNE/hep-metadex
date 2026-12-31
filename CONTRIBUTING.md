@@ -63,6 +63,15 @@ Shared vocabulary is an artifact here, not an accident:
 - The [glossary skill](.agents/skills/glossary/SKILL.md) enforces this in
   agent-driven artifact workflows; human reviewers hold the same bar.
 
+## Documentation Style
+
+Pages under `docs/` follow the [docs style guide](docs/style-guide.md):
+each rule is an observable prescription a reviewer can check. Read the
+guide before writing or editing a docs page, and review docs changes
+against it — the guide's own enumerated list is the rule set's source of
+truth, and it governs kit-owned docs pages alongside the repo-local
+ones.
+
 ## Where Decisions Live
 
 Durable architectural decisions — topology, validation gates, licensing,
