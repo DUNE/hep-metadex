@@ -22,9 +22,9 @@
 
 ## 4. Kit release discipline (code zone)
 
-- [ ] 4.1 Bump `.metadex-kit` `version:` 1.2.3 → 1.2.4 — the `AGENTS.md` pointer edit is kit-touching (every `KIT-MANIFEST.yaml` `paths:` entry counts), and PATCH is the class for kit-prose additions (design D5)
-- [ ] 4.2 Land the `CHANGELOG.md` `## [1.2.4]` section: an Added entry naming the `AGENTS.md` pointer to the docs style guide and wording the adopter story — the pointer rides a merge-guidance file, and an adopter whose repository carries no guide drops or repoints the line at hand-merge time (design D5)
-- [ ] 4.3 Commit as `chore(kit): bump the kit version to 1.2.4 for the agent pointer to the docs style guide (#106)` — code zone; confirm the advisory **kit reminder** has nothing to flag on the PR (the bump rides the change)
+- [x] 4.1 Bump `.metadex-kit` `version:` 1.2.3 → 1.2.4 — the `AGENTS.md` pointer edit is kit-touching (every `KIT-MANIFEST.yaml` `paths:` entry counts), and PATCH is the class for kit-prose additions (design D5)
+- [x] 4.2 Land the `CHANGELOG.md` `## [1.2.4]` section: an Added entry naming the `AGENTS.md` pointer to the docs style guide and wording the adopter story — the pointer rides a merge-guidance file, and an adopter whose repository carries no guide drops or repoints the line at hand-merge time (design D5)
+- [x] 4.3 Commit as `chore(kit): bump the kit version to 1.2.4 for the agent pointer to the docs style guide (#106)` — code zone; confirm the advisory **kit reminder** has nothing to flag on the PR (the bump rides the change)
 
 ## 5. Verification and completion
 

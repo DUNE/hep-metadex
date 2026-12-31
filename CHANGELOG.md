@@ -14,6 +14,11 @@ There is no Unreleased section: a kit-altering change bumps the version and
 lands its changelog entry in the same change, and the release cuts when
 that change merges to `main`.
 
+## [1.2.4] - 2026-12-31
+
+### Added
+- Agent pointer to the docs style guide in `AGENTS.md` (#106): docs-writing agent sessions follow `docs/style-guide.md` — the repo-local rule set the 2026-12-23 readability audit produced, carried as a governed document with a wiring self-spec. The pointer rides a merge-guidance file: an adopter whose repository carries no guide drops or repoints the line at hand-merge time — the guide itself is repo-local and not kit-shipped.
+
 ## [1.2.3] - 2026-12-24
 
 ### Added
