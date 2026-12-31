@@ -21,7 +21,13 @@ over the staged reference pages with the remaining single-file root
 Specifications subsection — and drives Zensical against a derived
 config whose nav carries the committed docs sections plus those
 appended generated sections, so the strict build sees only pages,
-links, and navigation it can resolve.
+links, and navigation it can resolve. The wrapper also carries the
+glossary presentation transform, :func:`transform_glossary_page` — a
+pure function over a glossary page's Markdown that re-emits the page's
+four-column term table as alphabetized per-term H2 blocks — the
+heading shape the theme's on-page navigation lists — each block a
+two-column Field/Content mini-table carrying the source row's
+Definition, Use When, and Avoid cells verbatim.
 
 Usage (from the repository root):
 
@@ -121,6 +127,14 @@ _ARCHIVE_ARTIFACT_LABELS = {
 }
 # An ATX heading line: 1-6 hashes, a space, then the heading text.
 _ATX_HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
+# The glossary table's canonical header and separator rows (design
+# D2): the format the kit's glossary skill mandates, so the glossary
+# presentation transform locates a page's table by these exact rows —
+# a deviant header or separator leaves the page table-less, which
+# fails loudly as a format violation rather than being silently
+# reinterpreted as a table.
+_GLOSSARY_HEADER_ROW = "| Term | Definition | Use When | Avoid |"
+_GLOSSARY_SEPARATOR_ROW = "| --- | --- | --- | --- |"
 
 
 class DocsSiteError(Exception):
@@ -253,6 +267,167 @@ def _staged_page_path(page_repo_path: str) -> str:
     if page_repo_path.startswith(_DOCS_ROOT):
         return page_repo_path[len(_DOCS_ROOT) :]
     return _REFERENCE_PREFIX + page_repo_path
+
+
+def transform_glossary_page(text: str) -> str:
+    """Transform a glossary page's term table into per-term blocks.
+
+    A pure function over one glossary page's Markdown: the page's
+    four-column term table — the ``| Term | Definition | Use When |
+    Avoid |`` header row, its separator row, and the data rows that
+    follow — is replaced by one H2 term block per data row (design
+    D2/D5), sorted alphabetically by the normalized sort key (design
+    D3), so every term becomes a linked entry in the theme's
+    heading-driven on-page navigation while the ``glossary/`` sources
+    keep the kit-mandated flat table. Every line outside the table
+    span passes through verbatim, so the page's H1 stays first — the
+    nav-title rule and the mirrored-geometry link passthrough both
+    depend on it — and the page's own blank lines around the table
+    supply the blocks' separation. The transform fails loudly, never
+    guessing and never emitting a partial page (design D2/D4): a data
+    row splitting to any cell count other than four (a raw pipe
+    inside a cell reads as a fifth cell), a page carrying no
+    four-column table at all, and two terms on the page sharing a
+    normalized sort key each raise :class:`DocsSiteError` naming the
+    offender. The duplicate check is per page (design D4) — this
+    function only ever sees one page's text, so the same term on
+    another glossary page is not this page's duplicate.
+    """
+    lines = text.splitlines(keepends=True)
+    rows, start, end = _parse_glossary_table(lines)
+    seen: dict[str, str] = {}
+    for cells in rows:
+        key = _glossary_term_key(cells[0])
+        if key in seen:
+            raise DocsSiteError(
+                f"duplicate glossary term — {seen[key]} and {cells[0]} "
+                "share one normalized sort key, so both would share one "
+                "generated anchor"
+            )
+        seen[key] = cells[0]
+    ordered = sorted(rows, key=lambda cells: _glossary_term_key(cells[0]))
+    blocks = _emit_term_blocks(ordered)
+    # The replaced span's last line carries the page's own terminator;
+    # keeping it leaves anything after the table on its own line — and
+    # leaves a page whose table ends without one ending the same way.
+    last_line = lines[end - 1]
+    terminator = last_line[len(last_line.rstrip("\r\n")) :]
+    return "".join(lines[:start]) + blocks + terminator + "".join(lines[end:])
+
+
+def _parse_glossary_table(
+    lines: list[str],
+) -> tuple[list[list[str]], int, int]:
+    """Locate ``lines``' glossary table; return its rows and span bounds.
+
+    The table is the canonical header row followed by the canonical
+    separator row (design D2) — the format the kit's glossary skill
+    mandates, so the parser locates it by those exact rows, modulo
+    surrounding whitespace, rather than by loose shape-matching: a
+    page carrying no such pair is a format violation and fails loudly
+    instead of staging a table-less glossary. The data rows are the
+    consecutive pipe-initial lines after the separator — the first
+    other line ends the span, and every line outside it is the
+    caller's verbatim passthrough. Each data row splits into stripped
+    cells (:func:`_split_table_row`); a cell count other than four is
+    malformed and fails loudly naming the row, which is also how a
+    raw pipe inside a cell reads — as an extra cell. Returns the data
+    rows and the half-open span ``[start, end)`` of lines the caller
+    replaces.
+    """
+    header_index = None
+    for index, line in enumerate(lines):
+        if (
+            line.strip() == _GLOSSARY_HEADER_ROW
+            and index + 1 < len(lines)
+            and lines[index + 1].strip() == _GLOSSARY_SEPARATOR_ROW
+        ):
+            header_index = index
+            break
+    if header_index is None:
+        raise DocsSiteError(
+            "no glossary term table found — a glossary page must carry "
+            "the four-column term table the glossary skill mandates, "
+            f"headed {_GLOSSARY_HEADER_ROW}"
+        )
+    rows: list[list[str]] = []
+    end = header_index + 2
+    while end < len(lines):
+        row_text = lines[end].strip()
+        if not row_text.startswith("|"):
+            break
+        cells = _split_table_row(row_text)
+        if len(cells) != 4:
+            raise DocsSiteError(
+                "a glossary table data row must split into exactly four "
+                f"cells — this row splits to {len(cells)}: {row_text}"
+            )
+        rows.append(cells)
+        end += 1
+    return rows, header_index, end
+
+
+def _split_table_row(row_text: str) -> list[str]:
+    """Split one stripped pipe-initial table row into its stripped cells.
+
+    Pipe-table convention: a pipe at either boundary contributes an
+    empty split that is dropped, and inner pipes separate the cells,
+    each stripped to its text. A raw pipe inside a cell therefore
+    splits as one more cell — the reading design D2 chooses over
+    escaped-pipe support (the corpus carries no pipes in cells, and a
+    pipe-bearing cell fails loudly as a malformed row rather than
+    being silently reinterpreted).
+    """
+    cells = row_text.split("|")
+    if row_text.startswith("|"):
+        cells = cells[1:]
+    if row_text.endswith("|"):
+        cells = cells[:-1]
+    return [cell.strip() for cell in cells]
+
+
+def _glossary_term_key(term: str) -> str:
+    """Return ``term``'s normalized sort key (design D3).
+
+    The term cell is casefolded, hyphens map to spaces, and whitespace
+    collapses to single spaces; the caller orders by plain code-point
+    comparison of the key. The properties fall out: prefix ordering is
+    automatic ("Kit release" before "Kit release gate"), hyphenated
+    terms order dictionary-style rather than by punctuation code
+    points ("Write-back" by "write back"), and the rule is
+    deterministic and locale-free. The same key that orders the blocks
+    also defines a duplicate (design D4): two terms sharing it would
+    share one generated anchor, so the caller fails loudly instead.
+    """
+    return " ".join(term.casefold().replace("-", " ").split())
+
+
+def _emit_term_blocks(rows: list[list[str]]) -> str:
+    """Emit the sorted rows as one H2 term block per row (design D5).
+
+    Each block is the term cell verbatim as an H2 heading — the top
+    level under the page's H1, so the anchor derives from the term
+    exactly as a reader expects — over a two-column Field/Content
+    mini-table carrying Definition, Use When, and Avoid verbatim from
+    the source row: a lookup block wants labeled fields, and tables
+    are the corpus's native shape. Blocks separate by one blank line;
+    the page's own blank lines around the replaced span supply the
+    leading and trailing separation. The returned text carries no
+    trailing line terminator — the caller keeps the one the replaced
+    span's last line carried.
+    """
+    blocks: list[str] = []
+    for term, definition, use_when, avoid in rows:
+        blocks.append(
+            f"## {term}\n"
+            "\n"
+            "| Field | Content |\n"
+            "| --- | --- |\n"
+            f"| Definition | {definition} |\n"
+            f"| Use When | {use_when} |\n"
+            f"| Avoid | {avoid} |"
+        )
+    return "\n\n".join(blocks)
 
 
 def load_config(config_path: Path) -> dict:

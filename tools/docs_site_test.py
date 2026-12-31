@@ -561,6 +561,321 @@ class RewriteRootFilePageLinksTest(unittest.TestCase):
         self.assertEqual(count, 0)
 
 
+class GlossaryTransformTest(unittest.TestCase):
+    """The glossary presentation transform: parse, sort, emit (design D2/D3/D5).
+
+    transform_glossary_page is a pure function over a glossary page's
+    Markdown text: it locates the four-column term table — the
+    ``| Term | Definition | Use When | Avoid |`` header row, its
+    separator row, and the data rows that follow — and replaces that
+    table span with one H2 term block per data row, sorted
+    alphabetically by the normalized sort key (the term cell stripped,
+    casefolded, hyphens mapped to spaces, internal whitespace collapsed
+    to single spaces, then a plain code-point comparison). Every line
+    outside the table span passes through verbatim, so the H1 stays the
+    page's first line. Each block carries the term cell verbatim as its
+    heading and the three content cells verbatim in a two-column
+    Field/Content mini-table.
+
+    The same function fails loudly — DocsSiteError, never a silent
+    guess, never a partial page (design D2/D4): a data row splitting
+    to any cell count other than four (a raw pipe inside a cell reads
+    as a fifth cell), a glossary page carrying no four-column table at
+    all, and two terms on one page sharing a normalized key each abort
+    with a message naming the offender. The duplicate check is per
+    page — the function only ever sees one page's text, so the same
+    term on another glossary page is not this page's duplicate.
+    """
+
+    def _page(self, data_rows: list[str]) -> str:
+        """A glossary page whose table carries the given raw data-row lines."""
+        return (
+            "# Glossary: Technical Terms\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            + "".join(f"{row}\n" for row in data_rows)
+        )
+
+    def _emitted_terms(self, transformed: str) -> list[str]:
+        """The emitted H2 term headings, in their emitted order."""
+        return [
+            line[3:] for line in transformed.splitlines() if line.startswith("## ")
+        ]
+
+    def test_replaces_the_table_with_one_h2_block_per_term(self):
+        experiment_definition = (
+            "A code repository holding one experiment's domain-specific "
+            "specs, changes, and implementation; the staging pass "
+            "([ADR-0014]"
+            "(../adr/0014-stage-reference-content-in-site-with-two-tier-link-rewrite.md)) "
+            "never edits it."
+        )
+        experiment_use_when = (
+            "Referring to a consuming repository like **DUNE Metadex**."
+        )
+        experiment_avoid = "Using for the HEP Metadex reference repository itself."
+        write_back_definition = (
+            "An experiment proposing an improvement to a common capability "
+            "spec into the OpenSpec Store via `--store hep-metadex`, from "
+            "any directory."
+        )
+        write_back_use_when = "Describing the flow where common capabilities evolve."
+        write_back_avoid = (
+            "Using for an experiment's own local changes, which never "
+            "leave its repository."
+        )
+        page = (
+            "# Glossary: Domain Terms\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            f"| Experiment repository | {experiment_definition} | "
+            f"{experiment_use_when} | {experiment_avoid} |\n"
+            f"| Write-back | {write_back_definition} | "
+            f"{write_back_use_when} | {write_back_avoid} |\n"
+        )
+        self.assertEqual(
+            docs_site.transform_glossary_page(page),
+            "# Glossary: Domain Terms\n"
+            "\n"
+            "## Experiment repository\n"
+            "\n"
+            "| Field | Content |\n"
+            "| --- | --- |\n"
+            f"| Definition | {experiment_definition} |\n"
+            f"| Use When | {experiment_use_when} |\n"
+            f"| Avoid | {experiment_avoid} |\n"
+            "\n"
+            "## Write-back\n"
+            "\n"
+            "| Field | Content |\n"
+            "| --- | --- |\n"
+            f"| Definition | {write_back_definition} |\n"
+            f"| Use When | {write_back_use_when} |\n"
+            f"| Avoid | {write_back_avoid} |\n",
+        )
+
+    def test_sorts_scrambled_rows_into_alphabetical_order(self):
+        page = self._page([
+            "| Workflow scaffolding | The adopter-copied CI and agent-harness files. "
+            "| Referring to the versioned kit output. "
+            "| Confusing with repository-local tooling. |",
+            "| HSF affiliation | Endorsement by the HEP Software Foundation. "
+            "| Referring to the legitimacy trigger. "
+            "| Confusing with HSF GitHub hosting. |",
+            "| Kit release gate | The check that blocks a release on an open change. "
+            "| Describing the release-blocking rule. "
+            "| Confusing with the release itself. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["HSF affiliation", "Kit release gate", "Workflow scaffolding"],
+        )
+
+    def test_sorts_a_term_before_its_own_prefix_extension(self):
+        page = self._page([
+            "| Kit release gate | The check that blocks a release on an open change. "
+            "| Describing the release-blocking rule. "
+            "| Confusing with the release itself. |",
+            "| Kit release | A versioned bundle of the kit's owned paths. "
+            "| Referring to a published kit version. "
+            "| Confusing with a repository tag. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["Kit release", "Kit release gate"],
+        )
+
+    def test_sorts_terms_case_insensitively(self):
+        page = self._page([
+            "| Zebra | A term late in the alphabet. "
+            "| Building the sort-key fixture. "
+            "| Reading the fixture terms as real entries. |",
+            "| Banana | A term from the middle of the alphabet. "
+            "| Building the sort-key fixture. "
+            "| Reading the fixture terms as real entries. |",
+            "| apple | A term that starts lowercase. "
+            "| Building the sort-key fixture. "
+            "| Reading the fixture terms as real entries. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["apple", "Banana", "Zebra"],
+        )
+
+    def test_sorts_write_back_before_write_off(self):
+        page = self._page([
+            "| Write off | Dropping a shared term locally instead of proposing it back. "
+            "| Describing a purely local deletion. "
+            "| Using for the write-back flow. |",
+            "| Write-back | An experiment proposing an improvement to a common "
+            "capability spec. | Describing how shared specs evolve. "
+            "| Using for an experiment's own local changes. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["Write-back", "Write off"],
+        )
+
+    def test_sorts_org_chart_before_org_neutral(self):
+        page = self._page([
+            "| Org-neutral | Naming no specific GitHub organization. "
+            "| Describing org-independent identifiers. "
+            "| Implying the hosting itself is neutral. |",
+            "| Org chart | The reporting structure of a hosting organization. "
+            "| Referring to who owns a repository. "
+            "| Using for the store's governance. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["Org chart", "Org-neutral"],
+        )
+
+    def test_passes_non_table_lines_through_verbatim(self):
+        page = (
+            "# Glossary: Domain Terms\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            "| Kit release | A versioned bundle of the kit's owned paths. "
+            "| Referring to a published kit version. "
+            "| Confusing with a repository tag. |\n"
+            "\n"
+            "Every term above follows the glossary skill's mandated table format.\n"
+        )
+        self.assertEqual(
+            docs_site.transform_glossary_page(page),
+            "# Glossary: Domain Terms\n"
+            "\n"
+            "## Kit release\n"
+            "\n"
+            "| Field | Content |\n"
+            "| --- | --- |\n"
+            "| Definition | A versioned bundle of the kit's owned paths. |\n"
+            "| Use When | Referring to a published kit version. |\n"
+            "| Avoid | Confusing with a repository tag. |\n"
+            "\n"
+            "Every term above follows the glossary skill's mandated table format.\n",
+        )
+
+    def test_preserves_a_cells_relative_link_in_its_pre_rewrite_shape(self):
+        definition = (
+            "The [ADR-0014]"
+            "(../adr/0014-stage-reference-content-in-site-with-two-tier-link-rewrite.md) "
+            "rule resolving a staged page's relative links in two tiers."
+        )
+        page = (
+            "# Glossary: Technical Terms\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            f"| Two-tier link rewrite | {definition} | "
+            "Describing how a staged page's links resolve. | "
+            "Rewriting absolute URLs. |\n"
+        )
+        transformed = docs_site.transform_glossary_page(page)
+        self.assertIn(f"| Definition | {definition} |", transformed)
+
+    def test_fails_loudly_on_a_data_row_with_too_few_cells(self):
+        # The second row lost its Avoid cell, leaving three cells.
+        page = self._page([
+            "| HSF affiliation | Endorsement by the HEP Software Foundation. "
+            "| Referring to the legitimacy trigger. "
+            "| Confusing with HSF GitHub hosting. |",
+            "| Kit release | A versioned bundle of the kit's owned paths. "
+            "| Referring to a published kit version. |",
+        ])
+        with self.assertRaises(docs_site.DocsSiteError) as caught:
+            docs_site.transform_glossary_page(page)
+        self.assertIn(
+            "A versioned bundle of the kit's owned paths.",
+            str(caught.exception),
+        )
+
+    def test_fails_loudly_on_a_data_row_with_too_many_cells(self):
+        # A raw pipe inside a cell reads as a fifth cell: the second
+        # row's Avoid cell carries one.
+        page = self._page([
+            "| HSF affiliation | Endorsement by the HEP Software Foundation. "
+            "| Referring to the legitimacy trigger. "
+            "| Confusing with HSF GitHub hosting. |",
+            "| Kit release gate | The check that blocks a release on an open change. "
+            "| Describing the release-blocking rule. "
+            "| Confusing with the release | the gate itself. |",
+        ])
+        with self.assertRaises(docs_site.DocsSiteError) as caught:
+            docs_site.transform_glossary_page(page)
+        self.assertIn(
+            "The check that blocks a release on an open change.",
+            str(caught.exception),
+        )
+
+    def test_fails_loudly_when_the_page_carries_no_term_table(self):
+        # The kit's glossary skill mandates the four-column table, so
+        # a glossary page without one is a format violation.
+        page = (
+            "# Glossary: Domain Terms\n"
+            "\n"
+            "Adopting an experiment means adopting its vocabulary. The "
+            "terms below describe what a consuming repository owns and "
+            "what the kit owns on its behalf.\n"
+        )
+        with self.assertRaises(docs_site.DocsSiteError) as caught:
+            docs_site.transform_glossary_page(page)
+        self.assertIn("table", str(caught.exception))
+
+    def test_fails_loudly_on_two_terms_sharing_a_normalized_key(self):
+        # "Self spec" and "Self-spec" strip, casefold, and hyphen-map
+        # to one key, so emitting both would silently share an anchor.
+        page = self._page([
+            "| Self-spec | An experiment's own OpenSpec specification tree. "
+            "| Referring to the experiment-local specs. "
+            "| Using for the store's shared specs. |",
+            "| Self spec | The local specification tree an experiment "
+            "maintains for its own changes. "
+            "| Describing experiment-local specifications. "
+            "| Confusing with the store's shared specs. |",
+        ])
+        with self.assertRaises(docs_site.DocsSiteError) as caught:
+            docs_site.transform_glossary_page(page)
+        message = str(caught.exception)
+        self.assertIn("Self spec", message)
+        self.assertIn("Self-spec", message)
+
+    def test_fails_loudly_on_the_same_term_listed_twice_on_one_page(self):
+        # The plain duplicate the normalized key subsumes: two rows
+        # carrying the identical term cell.
+        page = self._page([
+            "| Kit release | A versioned bundle of the kit's owned paths. "
+            "| Referring to a published kit version. "
+            "| Confusing with a repository tag. |",
+            "| Kit release | The check that blocks a release on an open change. "
+            "| Describing the release-blocking rule. "
+            "| Confusing with the release itself. |",
+        ])
+        with self.assertRaises(docs_site.DocsSiteError) as caught:
+            docs_site.transform_glossary_page(page)
+        self.assertIn("Kit release", str(caught.exception))
+
+    def test_duplicate_check_is_scoped_to_the_page_being_transformed(self):
+        # Per-page scope (design D4): the other glossary page's table
+        # could carry this same term and it would not be this page's
+        # duplicate; the transform only ever receives one page's text,
+        # and this page's own table has no duplicates, so it transforms.
+        page = self._page([
+            "| Write-back | An experiment proposing an improvement to a common "
+            "capability spec into the OpenSpec Store via `--store hep-metadex`, "
+            "from any directory. | Describing the flow where common "
+            "capabilities evolve. | Using for an experiment's own local "
+            "changes, which never leave its repository. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["Write-back"],
+        )
+
+
 class LoadConfigTest(unittest.TestCase):
     def test_returns_the_parsed_settings(self):
         with tempfile.TemporaryDirectory() as tmp:
