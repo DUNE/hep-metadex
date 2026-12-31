@@ -58,6 +58,39 @@ _CHANGELOG_PAGE = (
     "- Stage the changelog in the documentation site (#116).\n"
 )
 
+# A realistic glossary page: the H1 over the kit-mandated four-column
+# term table. The staging pass presentation-transforms every page
+# staged from glossary/ and fails loudly on a table-less one (design
+# D2), so every fake glossary page carries the table; the transform
+# preserves the H1-first shape, so the nav-title rule keeps titling
+# the staged page.
+_GLOSSARY_PAGE = (
+    "# Glossary: Domain Terms\n"
+    "\n"
+    "| Term | Definition | Use When | Avoid |\n"
+    "| --- | --- | --- | --- |\n"
+    "| Experiment repository | A code repository holding one "
+    "experiment's domain-specific specs, changes, and implementation. "
+    "| Referring to a consuming repository like **DUNE Metadex**. "
+    "| Using for the HEP Metadex reference repository itself. |\n"
+)
+
+# The technical glossary's counterpart, one cell carrying the
+# geometry-preserving ../adr/ link the real term cells carry: staged
+# under reference/glossary/, the link already resolves to the staged
+# ADR page, so the two-tier rewrite passes it through unrewritten.
+_GLOSSARY_TECHNICAL_PAGE = (
+    "# Glossary: Technical Terms\n"
+    "\n"
+    "| Term | Definition | Use When | Avoid |\n"
+    "| --- | --- | --- | --- |\n"
+    "| Two-tier link rewrite | The [ADR-0005]"
+    "(../adr/0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md) "
+    "rule resolving a staged page's relative links in two tiers. "
+    "| Describing how a staged page's links resolve. "
+    "| Rewriting absolute URLs. |\n"
+)
+
 
 class RewriteOutOfTreeLinksTest(unittest.TestCase):
     def test_resolves_glossary_link_to_the_staged_reference_page(self):
@@ -561,6 +594,321 @@ class RewriteRootFilePageLinksTest(unittest.TestCase):
         self.assertEqual(count, 0)
 
 
+class GlossaryTransformTest(unittest.TestCase):
+    """The glossary presentation transform: parse, sort, emit (design D2/D3/D5).
+
+    transform_glossary_page is a pure function over a glossary page's
+    Markdown text: it locates the four-column term table — the
+    ``| Term | Definition | Use When | Avoid |`` header row, its
+    separator row, and the data rows that follow — and replaces that
+    table span with one H2 term block per data row, sorted
+    alphabetically by the normalized sort key (the term cell stripped,
+    casefolded, hyphens mapped to spaces, internal whitespace collapsed
+    to single spaces, then a plain code-point comparison). Every line
+    outside the table span passes through verbatim, so the H1 stays the
+    page's first line. Each block carries the term cell verbatim as its
+    heading and the three content cells verbatim in a two-column
+    Field/Content mini-table.
+
+    The same function fails loudly — DocsSiteError, never a silent
+    guess, never a partial page (design D2/D4): a data row splitting
+    to any cell count other than four (a raw pipe inside a cell reads
+    as a fifth cell), a glossary page carrying no four-column table at
+    all, and two terms on one page sharing a normalized key each abort
+    with a message naming the offender. The duplicate check is per
+    page — the function only ever sees one page's text, so the same
+    term on another glossary page is not this page's duplicate.
+    """
+
+    def _page(self, data_rows: list[str]) -> str:
+        """A glossary page whose table carries the given raw data-row lines."""
+        return (
+            "# Glossary: Technical Terms\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            + "".join(f"{row}\n" for row in data_rows)
+        )
+
+    def _emitted_terms(self, transformed: str) -> list[str]:
+        """The emitted H2 term headings, in their emitted order."""
+        return [
+            line[3:] for line in transformed.splitlines() if line.startswith("## ")
+        ]
+
+    def test_replaces_the_table_with_one_h2_block_per_term(self):
+        experiment_definition = (
+            "A code repository holding one experiment's domain-specific "
+            "specs, changes, and implementation; the staging pass "
+            "([ADR-0014]"
+            "(../adr/0014-stage-reference-content-in-site-with-two-tier-link-rewrite.md)) "
+            "never edits it."
+        )
+        experiment_use_when = (
+            "Referring to a consuming repository like **DUNE Metadex**."
+        )
+        experiment_avoid = "Using for the HEP Metadex reference repository itself."
+        write_back_definition = (
+            "An experiment proposing an improvement to a common capability "
+            "spec into the OpenSpec Store via `--store hep-metadex`, from "
+            "any directory."
+        )
+        write_back_use_when = "Describing the flow where common capabilities evolve."
+        write_back_avoid = (
+            "Using for an experiment's own local changes, which never "
+            "leave its repository."
+        )
+        page = (
+            "# Glossary: Domain Terms\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            f"| Experiment repository | {experiment_definition} | "
+            f"{experiment_use_when} | {experiment_avoid} |\n"
+            f"| Write-back | {write_back_definition} | "
+            f"{write_back_use_when} | {write_back_avoid} |\n"
+        )
+        self.assertEqual(
+            docs_site.transform_glossary_page(page),
+            "# Glossary: Domain Terms\n"
+            "\n"
+            "## Experiment repository\n"
+            "\n"
+            "| Field | Content |\n"
+            "| --- | --- |\n"
+            f"| Definition | {experiment_definition} |\n"
+            f"| Use When | {experiment_use_when} |\n"
+            f"| Avoid | {experiment_avoid} |\n"
+            "\n"
+            "## Write-back\n"
+            "\n"
+            "| Field | Content |\n"
+            "| --- | --- |\n"
+            f"| Definition | {write_back_definition} |\n"
+            f"| Use When | {write_back_use_when} |\n"
+            f"| Avoid | {write_back_avoid} |\n",
+        )
+
+    def test_sorts_scrambled_rows_into_alphabetical_order(self):
+        page = self._page([
+            "| Workflow scaffolding | The adopter-copied CI and agent-harness files. "
+            "| Referring to the versioned kit output. "
+            "| Confusing with repository-local tooling. |",
+            "| HSF affiliation | Endorsement by the HEP Software Foundation. "
+            "| Referring to the legitimacy trigger. "
+            "| Confusing with HSF GitHub hosting. |",
+            "| Kit release gate | The check that blocks a release on an open change. "
+            "| Describing the release-blocking rule. "
+            "| Confusing with the release itself. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["HSF affiliation", "Kit release gate", "Workflow scaffolding"],
+        )
+
+    def test_sorts_a_term_before_its_own_prefix_extension(self):
+        page = self._page([
+            "| Kit release gate | The check that blocks a release on an open change. "
+            "| Describing the release-blocking rule. "
+            "| Confusing with the release itself. |",
+            "| Kit release | A versioned bundle of the kit's owned paths. "
+            "| Referring to a published kit version. "
+            "| Confusing with a repository tag. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["Kit release", "Kit release gate"],
+        )
+
+    def test_sorts_terms_case_insensitively(self):
+        page = self._page([
+            "| Zebra | A term late in the alphabet. "
+            "| Building the sort-key fixture. "
+            "| Reading the fixture terms as real entries. |",
+            "| Banana | A term from the middle of the alphabet. "
+            "| Building the sort-key fixture. "
+            "| Reading the fixture terms as real entries. |",
+            "| apple | A term that starts lowercase. "
+            "| Building the sort-key fixture. "
+            "| Reading the fixture terms as real entries. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["apple", "Banana", "Zebra"],
+        )
+
+    def test_sorts_write_back_before_write_off(self):
+        page = self._page([
+            "| Write off | Dropping a shared term locally instead of proposing it back. "
+            "| Describing a purely local deletion. "
+            "| Using for the write-back flow. |",
+            "| Write-back | An experiment proposing an improvement to a common "
+            "capability spec. | Describing how shared specs evolve. "
+            "| Using for an experiment's own local changes. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["Write-back", "Write off"],
+        )
+
+    def test_sorts_org_chart_before_org_neutral(self):
+        page = self._page([
+            "| Org-neutral | Naming no specific GitHub organization. "
+            "| Describing org-independent identifiers. "
+            "| Implying the hosting itself is neutral. |",
+            "| Org chart | The reporting structure of a hosting organization. "
+            "| Referring to who owns a repository. "
+            "| Using for the store's governance. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["Org chart", "Org-neutral"],
+        )
+
+    def test_passes_non_table_lines_through_verbatim(self):
+        page = (
+            "# Glossary: Domain Terms\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            "| Kit release | A versioned bundle of the kit's owned paths. "
+            "| Referring to a published kit version. "
+            "| Confusing with a repository tag. |\n"
+            "\n"
+            "Every term above follows the glossary skill's mandated table format.\n"
+        )
+        self.assertEqual(
+            docs_site.transform_glossary_page(page),
+            "# Glossary: Domain Terms\n"
+            "\n"
+            "## Kit release\n"
+            "\n"
+            "| Field | Content |\n"
+            "| --- | --- |\n"
+            "| Definition | A versioned bundle of the kit's owned paths. |\n"
+            "| Use When | Referring to a published kit version. |\n"
+            "| Avoid | Confusing with a repository tag. |\n"
+            "\n"
+            "Every term above follows the glossary skill's mandated table format.\n",
+        )
+
+    def test_preserves_a_cells_relative_link_in_its_pre_rewrite_shape(self):
+        definition = (
+            "The [ADR-0014]"
+            "(../adr/0014-stage-reference-content-in-site-with-two-tier-link-rewrite.md) "
+            "rule resolving a staged page's relative links in two tiers."
+        )
+        page = (
+            "# Glossary: Technical Terms\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            f"| Two-tier link rewrite | {definition} | "
+            "Describing how a staged page's links resolve. | "
+            "Rewriting absolute URLs. |\n"
+        )
+        transformed = docs_site.transform_glossary_page(page)
+        self.assertIn(f"| Definition | {definition} |", transformed)
+
+    def test_fails_loudly_on_a_data_row_with_too_few_cells(self):
+        # The second row lost its Avoid cell, leaving three cells.
+        page = self._page([
+            "| HSF affiliation | Endorsement by the HEP Software Foundation. "
+            "| Referring to the legitimacy trigger. "
+            "| Confusing with HSF GitHub hosting. |",
+            "| Kit release | A versioned bundle of the kit's owned paths. "
+            "| Referring to a published kit version. |",
+        ])
+        with self.assertRaises(docs_site.DocsSiteError) as caught:
+            docs_site.transform_glossary_page(page)
+        self.assertIn(
+            "A versioned bundle of the kit's owned paths.",
+            str(caught.exception),
+        )
+
+    def test_fails_loudly_on_a_data_row_with_too_many_cells(self):
+        # A raw pipe inside a cell reads as a fifth cell: the second
+        # row's Avoid cell carries one.
+        page = self._page([
+            "| HSF affiliation | Endorsement by the HEP Software Foundation. "
+            "| Referring to the legitimacy trigger. "
+            "| Confusing with HSF GitHub hosting. |",
+            "| Kit release gate | The check that blocks a release on an open change. "
+            "| Describing the release-blocking rule. "
+            "| Confusing with the release | the gate itself. |",
+        ])
+        with self.assertRaises(docs_site.DocsSiteError) as caught:
+            docs_site.transform_glossary_page(page)
+        self.assertIn(
+            "The check that blocks a release on an open change.",
+            str(caught.exception),
+        )
+
+    def test_fails_loudly_when_the_page_carries_no_term_table(self):
+        # The kit's glossary skill mandates the four-column table, so
+        # a glossary page without one is a format violation.
+        page = (
+            "# Glossary: Domain Terms\n"
+            "\n"
+            "Adopting an experiment means adopting its vocabulary. The "
+            "terms below describe what a consuming repository owns and "
+            "what the kit owns on its behalf.\n"
+        )
+        with self.assertRaises(docs_site.DocsSiteError) as caught:
+            docs_site.transform_glossary_page(page)
+        self.assertIn("table", str(caught.exception))
+
+    def test_fails_loudly_on_two_terms_sharing_a_normalized_key(self):
+        # "Self spec" and "Self-spec" strip, casefold, and hyphen-map
+        # to one key, so emitting both would silently share an anchor.
+        page = self._page([
+            "| Self-spec | An experiment's own OpenSpec specification tree. "
+            "| Referring to the experiment-local specs. "
+            "| Using for the store's shared specs. |",
+            "| Self spec | The local specification tree an experiment "
+            "maintains for its own changes. "
+            "| Describing experiment-local specifications. "
+            "| Confusing with the store's shared specs. |",
+        ])
+        with self.assertRaises(docs_site.DocsSiteError) as caught:
+            docs_site.transform_glossary_page(page)
+        message = str(caught.exception)
+        self.assertIn("Self spec", message)
+        self.assertIn("Self-spec", message)
+
+    def test_fails_loudly_on_the_same_term_listed_twice_on_one_page(self):
+        # The plain duplicate the normalized key subsumes: two rows
+        # carrying the identical term cell.
+        page = self._page([
+            "| Kit release | A versioned bundle of the kit's owned paths. "
+            "| Referring to a published kit version. "
+            "| Confusing with a repository tag. |",
+            "| Kit release | The check that blocks a release on an open change. "
+            "| Describing the release-blocking rule. "
+            "| Confusing with the release itself. |",
+        ])
+        with self.assertRaises(docs_site.DocsSiteError) as caught:
+            docs_site.transform_glossary_page(page)
+        self.assertIn("Kit release", str(caught.exception))
+
+    def test_duplicate_check_is_scoped_to_the_page_being_transformed(self):
+        # Per-page scope (design D4): the other glossary page's table
+        # could carry this same term and it would not be this page's
+        # duplicate; the transform only ever receives one page's text,
+        # and this page's own table has no duplicates, so it transforms.
+        page = self._page([
+            "| Write-back | An experiment proposing an improvement to a common "
+            "capability spec into the OpenSpec Store via `--store hep-metadex`, "
+            "from any directory. | Describing the flow where common "
+            "capabilities evolve. | Using for an experiment's own local "
+            "changes, which never leave its repository. |",
+        ])
+        self.assertEqual(
+            self._emitted_terms(docs_site.transform_glossary_page(page)),
+            ["Write-back"],
+        )
+
+
 class LoadConfigTest(unittest.TestCase):
     def test_returns_the_parsed_settings(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1001,7 +1349,7 @@ class StageReferenceRootTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             glossary = root / "glossary"
-            _write_files(glossary, {"domain.md": "# Domain terms\n"})
+            _write_files(glossary, {"domain.md": _GLOSSARY_PAGE})
             staging = root / ".site-src"
             docs_site.stage_reference_root(
                 glossary, "glossary", staging, REPO_URL
@@ -1080,7 +1428,7 @@ class StageReferenceRootTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             glossary = root / "glossary"
-            _write_files(glossary, {"domain.md": "# Domain terms\n"})
+            _write_files(glossary, {"domain.md": _GLOSSARY_PAGE})
             (glossary / ".gitkeep").write_text("", encoding="utf-8")
             (glossary / "logo.png").write_bytes(b"\x89PNG fake")
             staging = root / ".site-src"
@@ -1193,20 +1541,34 @@ class StageReferenceRootTest(unittest.TestCase):
             self.assertEqual(rewritten, 2)
 
     def test_passes_geometry_preserving_links_through_byte_identical(self):
+        # The byte-identical passthrough pins on a non-glossary root: a
+        # staged glossary page is presentation-transformed by design
+        # (design D1), so it never stages byte-identical, and the
+        # composition suite holds the glossary-level passthrough — a
+        # cell's geometry-preserving ../adr/ link rides its emitted
+        # Definition row out unrewritten. Here an ADR page's
+        # same-directory link already resolves by mirrored geometry to
+        # the staged sibling ADR page, so staging copies it through
+        # untouched.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            glossary = root / "glossary"
+            adr = root / "adr"
             text = (
                 "ADR-0005 [distributes the gate]"
-                "(../adr/0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md).\n"
+                "(0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md).\n"
             )
-            _write_files(glossary, {"technical.md": text})
+            _write_files(
+                adr, {"0007-publish-zensical-docs-site-on-github-pages.md": text}
+            )
             staging = root / ".site-src"
             _, rewritten = docs_site.stage_reference_root(
-                glossary, "glossary", staging, REPO_URL
+                adr, "adr", staging, REPO_URL
             )
             staged = (
-                staging / "reference" / "glossary" / "technical.md"
+                staging
+                / "reference"
+                / "adr"
+                / "0007-publish-zensical-docs-site-on-github-pages.md"
             ).read_text(encoding="utf-8")
             self.assertEqual(staged, text)
             self.assertEqual(rewritten, 0)
@@ -1252,6 +1614,351 @@ class StageReferenceRootTest(unittest.TestCase):
                 adr, "adr", root / ".site-src", REPO_URL
             )
             self.assertEqual((pages, rewritten), (2, 1))
+
+
+class GlossaryStagingCompositionTest(unittest.TestCase):
+    """The glossary transform composed into reference staging (design D1).
+
+    stage_reference_root composes transform_glossary_page ahead of
+    rewrite_page_links for exactly the pages whose repository path sits
+    under the glossary/ in-site root — identification is path-based, so
+    a four-column term table under any other reference root stays flat.
+    The staged glossary page therefore carries the transform's
+    alphabetized per-term H2 blocks with the two-tier rewrite already
+    applied over them: a cell's relative ADR link resolves by mirrored
+    geometry to the staged ADR page, a cell's escaping link resolves to
+    the GitHub tier inside the emitted Definition row — the block shape
+    and the rewrite result coexist in the staged output — and fragments
+    and fenced code blocks pass through the composition untouched. The
+    composition is a staged-copy invariant: the glossary source file is
+    never modified, a term appended to the source stages in its
+    alphabetical position with no contributor discipline, and the
+    page's H1 stays first, so the nav-title rule still titles the
+    staged page.
+    """
+
+    def _glossary_page(self, data_rows: list[str]) -> str:
+        """A glossary source page: the H1 over the kit-mandated table."""
+        return (
+            "# Glossary: Technical Terms\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            + "".join(f"{row}\n" for row in data_rows)
+        )
+
+    def _stage_glossary(self, root: Path, page_text: str) -> tuple[str, int]:
+        """Stage a one-page ``glossary/`` root under ``root``.
+
+        Returns the staged page's text — the page stages at
+        ``reference/glossary/technical.md``, mirroring its repository
+        path — and the number of links the staging pass reported
+        rewritten.
+        """
+        glossary = root / "glossary"
+        _write_files(glossary, {"technical.md": page_text})
+        staging = root / ".site-src"
+        _, rewritten = docs_site.stage_reference_root(
+            glossary, "glossary", staging, REPO_URL
+        )
+        staged = (
+            staging / "reference" / "glossary" / "technical.md"
+        ).read_text(encoding="utf-8")
+        return staged, rewritten
+
+    def test_stages_a_glossary_page_as_term_blocks_resolving_the_cells_adr_link(self):
+        adr_link = (
+            "[ADR-0014]"
+            "(../adr/0014-stage-reference-content-in-site-with-two-tier-link-rewrite.md)"
+        )
+        two_tier_definition = (
+            f"The {adr_link} rule resolving a staged page's relative "
+            "links in two tiers."
+        )
+        two_tier_use_when = "Describing how a staged page's links resolve."
+        two_tier_avoid = "Rewriting absolute URLs."
+        experiment_definition = (
+            "A code repository holding one experiment's domain-specific "
+            "specs, changes, and implementation."
+        )
+        experiment_use_when = (
+            "Referring to a consuming repository like **DUNE Metadex**."
+        )
+        experiment_avoid = (
+            "Using for the HEP Metadex reference repository itself."
+        )
+        page = self._glossary_page([
+            f"| Two-tier link rewrite | {two_tier_definition} | "
+            f"{two_tier_use_when} | {two_tier_avoid} |",
+            f"| Experiment repository | {experiment_definition} | "
+            f"{experiment_use_when} | {experiment_avoid} |",
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            staged, rewritten = self._stage_glossary(Path(tmp), page)
+        # The cell's ADR link keeps its repository-relative shape:
+        # staged at reference/glossary/technical.md, ../adr/<file>.md
+        # already resolves by mirrored geometry to the staged
+        # reference/adr/<file>.md page, so the two-tier rule passes it
+        # through and the emitted Definition row carries it unchanged.
+        self.assertEqual(
+            staged,
+            "# Glossary: Technical Terms\n"
+            "\n"
+            "## Experiment repository\n"
+            "\n"
+            "| Field | Content |\n"
+            "| --- | --- |\n"
+            f"| Definition | {experiment_definition} |\n"
+            f"| Use When | {experiment_use_when} |\n"
+            f"| Avoid | {experiment_avoid} |\n"
+            "\n"
+            "## Two-tier link rewrite\n"
+            "\n"
+            "| Field | Content |\n"
+            "| --- | --- |\n"
+            f"| Definition | {two_tier_definition} |\n"
+            f"| Use When | {two_tier_use_when} |\n"
+            f"| Avoid | {two_tier_avoid} |\n",
+        )
+        self.assertEqual(rewritten, 0)
+
+    def test_rewrites_a_cells_github_tier_link_inside_the_emitted_definition_row(self):
+        kit_definition = (
+            "A versioned bundle of the kit's owned paths, listed in the "
+            "[README](../README.md)."
+        )
+        kit_definition_rewritten = (
+            "A versioned bundle of the kit's owned paths, listed in the "
+            "[README](https://github.com/DUNE/hep-metadex/blob/main/README.md)."
+        )
+        kit_use_when = "Referring to a published kit version."
+        kit_avoid = "Confusing with a repository tag."
+        page = self._glossary_page([
+            f"| Kit release | {kit_definition} | "
+            f"{kit_use_when} | {kit_avoid} |",
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            staged, rewritten = self._stage_glossary(Path(tmp), page)
+        # The transform's block shape and the rewrite's result coexist:
+        # the Definition row — a line only the transform emits — carries
+        # the GitHub-tier URL, not the cell's original relative link, so
+        # the rewrite provably ran over the transformed text.
+        self.assertEqual(
+            staged,
+            "# Glossary: Technical Terms\n"
+            "\n"
+            "## Kit release\n"
+            "\n"
+            "| Field | Content |\n"
+            "| --- | --- |\n"
+            f"| Definition | {kit_definition_rewritten} |\n"
+            f"| Use When | {kit_use_when} |\n"
+            f"| Avoid | {kit_avoid} |\n",
+        )
+        self.assertEqual(rewritten, 1)
+
+    def test_preserves_a_cells_link_fragment_through_the_composition(self):
+        adr_link = (
+            "[ADR-0014]"
+            "(../adr/0014-stage-reference-content-in-site-with-two-tier-link-rewrite.md#decision)"
+        )
+        definition = (
+            f"The {adr_link} rule resolving a staged page's relative "
+            "links in two tiers."
+        )
+        page = self._glossary_page([
+            f"| Two-tier link rewrite | {definition} | "
+            "Describing how a staged page's links resolve. | "
+            "Rewriting absolute URLs. |",
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            staged, _ = self._stage_glossary(Path(tmp), page)
+        self.assertIn(f"| Definition | {definition} |", staged)
+
+    def test_passes_a_fenced_code_block_through_the_composition_untouched(self):
+        kit_definition = "A versioned bundle of the kit's owned paths."
+        kit_use_when = "Referring to a published kit version."
+        kit_avoid = "Confusing with a repository tag."
+        # The fence's link would resolve to the GitHub tier outside a
+        # fence; inside one it is example text, and both the transform
+        # (non-table lines pass verbatim) and the rewrite (fences are
+        # skipped) must leave it byte-identical.
+        fence = (
+            "```text\n"
+            "See [the README](../README.md) for the kit's owned paths.\n"
+            "```\n"
+        )
+        page = (
+            "# Glossary: Technical Terms\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            f"| Kit release | {kit_definition} | {kit_use_when} | "
+            f"{kit_avoid} |\n"
+            "\n"
+            + fence
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            staged, rewritten = self._stage_glossary(Path(tmp), page)
+        self.assertEqual(
+            staged,
+            "# Glossary: Technical Terms\n"
+            "\n"
+            "## Kit release\n"
+            "\n"
+            "| Field | Content |\n"
+            "| --- | --- |\n"
+            f"| Definition | {kit_definition} |\n"
+            f"| Use When | {kit_use_when} |\n"
+            f"| Avoid | {kit_avoid} |\n"
+            "\n"
+            + fence,
+        )
+        self.assertEqual(rewritten, 0)
+
+    def test_stages_the_term_blocks_without_editing_the_glossary_source(self):
+        kit_definition = "A versioned bundle of the kit's owned paths."
+        page = self._glossary_page([
+            f"| Kit release | {kit_definition} | "
+            "Referring to a published kit version. | "
+            "Confusing with a repository tag. |",
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staged, _ = self._stage_glossary(root, page)
+            source = (root / "glossary" / "technical.md").read_text(
+                encoding="utf-8"
+            )
+        # The transform is a staged-copy invariant: the staged page
+        # carries the emitted Definition row while the source file on
+        # disk stays byte-identical to what was written.
+        self.assertIn(f"| Definition | {kit_definition} |", staged)
+        self.assertEqual(source, page)
+
+    def test_stages_a_non_glossary_page_with_the_same_four_column_table_flat(self):
+        # The regression guard pinning path-based identification
+        # (design D1): the same four-column term table — byte-identical
+        # rows — under adr/ stages exactly as today, flat table with
+        # only the link rewrite applied, so the composition cannot leak
+        # beyond glossary/.
+        definition = (
+            "A versioned bundle of the kit's owned paths, listed in the "
+            "[README](../README.md)."
+        )
+        definition_rewritten = (
+            "A versioned bundle of the kit's owned paths, listed in the "
+            "[README](https://github.com/DUNE/hep-metadex/blob/main/README.md)."
+        )
+        use_when = "Referring to a published kit version."
+        avoid = "Confusing with a repository tag."
+        page = (
+            "# ADR-0001: Serve experiments via readonly store references\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            f"| Kit release | {definition} | {use_when} | {avoid} |\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adr = root / "adr"
+            _write_files(
+                adr,
+                {"0001-serve-experiments-via-readonly-store-references.md": page},
+            )
+            staging = root / ".site-src"
+            docs_site.stage_reference_root(adr, "adr", staging, REPO_URL)
+            staged = (
+                staging
+                / "reference"
+                / "adr"
+                / "0001-serve-experiments-via-readonly-store-references.md"
+            ).read_text(encoding="utf-8")
+        self.assertEqual(
+            staged,
+            "# ADR-0001: Serve experiments via readonly store references\n"
+            "\n"
+            "| Term | Definition | Use When | Avoid |\n"
+            "| --- | --- | --- | --- |\n"
+            f"| Kit release | {definition_rewritten} | {use_when} | "
+            f"{avoid} |\n",
+        )
+
+    def test_still_titles_the_staged_glossary_page_from_its_h1(self):
+        # The transform preserves the page's H1-first shape, so the
+        # nav-title rule — the staged page's first heading when it is
+        # an H1 — keeps titling the Reference entry.
+        page = self._glossary_page([
+            "| Kit release | A versioned bundle of the kit's owned paths. "
+            "| Referring to a published kit version. "
+            "| Confusing with a repository tag. |",
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            glossary = root / "glossary"
+            _write_files(glossary, {"technical.md": page})
+            staging = root / ".site-src"
+            docs_site.stage_reference_root(glossary, "glossary", staging, REPO_URL)
+            nav = docs_site.derive_reference_nav(staging)
+        self.assertEqual(
+            nav["Reference"],
+            [
+                {
+                    "Glossary": [
+                        {
+                            "Glossary: Technical Terms": (
+                                "reference/glossary/technical.md"
+                            )
+                        }
+                    ]
+                }
+            ],
+        )
+
+    def test_stages_a_newly_appended_term_in_its_alphabetical_position(self):
+        # No contributor discipline: the new term is appended at the
+        # table's end, in insertion order, and re-running the staging
+        # pass alone presents it in its alphabetical position — the
+        # staged copy follows the source.
+        hsf_row = (
+            "| HSF affiliation | Endorsement by the HEP Software Foundation. "
+            "| Referring to the legitimacy trigger. "
+            "| Confusing with HSF GitHub hosting. |"
+        )
+        workflow_row = (
+            "| Workflow scaffolding | The adopter-copied CI and agent-harness "
+            "files. | Referring to the versioned kit output. "
+            "| Confusing with repository-local tooling. |"
+        )
+        kit_row = (
+            "| Kit release | A versioned bundle of the kit's owned paths. "
+            "| Referring to a published kit version. "
+            "| Confusing with a repository tag. |"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            glossary = root / "glossary"
+            _write_files(
+                glossary,
+                {"technical.md": self._glossary_page([hsf_row, workflow_row])},
+            )
+            staging = root / ".site-src"
+            docs_site.stage_reference_root(glossary, "glossary", staging, REPO_URL)
+            (glossary / "technical.md").write_text(
+                self._glossary_page([hsf_row, workflow_row, kit_row]),
+                encoding="utf-8",
+            )
+            docs_site.stage_reference_root(glossary, "glossary", staging, REPO_URL)
+            restaged = (
+                staging / "reference" / "glossary" / "technical.md"
+            ).read_text(encoding="utf-8")
+        self.assertEqual(
+            [
+                line[3:]
+                for line in restaged.splitlines()
+                if line.startswith("## ")
+            ],
+            ["HSF affiliation", "Kit release", "Workflow scaffolding"],
+        )
 
 
 class StageSingleFileRootTest(unittest.TestCase):
@@ -1376,7 +2083,7 @@ class StageReferenceContentTest(unittest.TestCase):
             _write_files(
                 root,
                 {
-                    "glossary/domain.md": "# Domain terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                     "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
                         "# Publish the docs site\n"
                     ),
@@ -1412,10 +2119,7 @@ class StageReferenceContentTest(unittest.TestCase):
             _write_files(
                 root,
                 {
-                    "glossary/technical.md": (
-                        "See [ADR-0005]"
-                        "(../adr/0005-distribute-spec-validation-ci-as-host-conditional-scaffolding.md).\n"
-                    ),
+                    "glossary/technical.md": _GLOSSARY_TECHNICAL_PAGE,
                     "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
                         "[README](../../README.md)\n"
                     ),
@@ -1433,7 +2137,7 @@ class StageReferenceContentTest(unittest.TestCase):
     def test_skips_missing_roots_without_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write_files(root, {"glossary/domain.md": "# Domain terms\n"})
+            _write_files(root, {"glossary/domain.md": _GLOSSARY_PAGE})
             staging = root / ".site-src"
             pages, rewritten = docs_site.stage_reference_content(
                 _reference_roots(root), staging, REPO_URL
@@ -1450,7 +2154,7 @@ class StageReferenceContentTest(unittest.TestCase):
                 root,
                 {
                     "docs/index.md": "# Home\n",
-                    "glossary/domain.md": "# Domain terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                 },
             )
             staging = root / ".site-src"
@@ -1470,7 +2174,7 @@ class StageReferenceContentTest(unittest.TestCase):
                 root,
                 {
                     "docs/index.md": "# Home\n",
-                    "glossary/domain.md": "# Domain terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                 },
             )
             staging = root / ".site-src"
@@ -1526,7 +2230,7 @@ class DeriveReferenceNavTest(unittest.TestCase):
             staging = self._stage(
                 Path(tmp),
                 {
-                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                     "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
                         "# ADR-0007: Publish the documentation site\n"
                     ),
@@ -1573,7 +2277,7 @@ class DeriveReferenceNavTest(unittest.TestCase):
     def test_titles_a_glossary_page_by_its_h1_heading(self):
         with tempfile.TemporaryDirectory() as tmp:
             staging = self._stage(
-                Path(tmp), {"glossary/domain.md": "# Glossary: Domain Terms\n"}
+                Path(tmp), {"glossary/domain.md": _GLOSSARY_PAGE}
             )
             nav = docs_site.derive_reference_nav(staging)
         self.assertEqual(
@@ -1783,7 +2487,7 @@ class DeriveReferenceNavTest(unittest.TestCase):
 
     def test_derives_an_identical_structure_on_a_second_pass(self):
         files = {
-            "glossary/technical.md": "# Glossary: Technical Terms\n",
+            "glossary/technical.md": _GLOSSARY_TECHNICAL_PAGE,
             "adr/0001-serve-experiments-via-readonly-store-references.md": (
                 "# ADR-0001: Serve experiments through read-only references\n"
             ),
@@ -1809,7 +2513,7 @@ class DeriveReferenceNavTest(unittest.TestCase):
     def test_omits_subsections_with_no_staged_pages(self):
         with tempfile.TemporaryDirectory() as tmp:
             staging = self._stage(
-                Path(tmp), {"glossary/domain.md": "# Glossary: Domain Terms\n"}
+                Path(tmp), {"glossary/domain.md": _GLOSSARY_PAGE}
             )
             nav = docs_site.derive_reference_nav(staging)
         self.assertEqual(
@@ -1824,9 +2528,24 @@ class DeriveReferenceNavTest(unittest.TestCase):
         )
 
     def test_fails_loudly_when_a_page_has_no_h1_and_no_artifact_label(self):
+        # The page still stages — the table satisfies the glossary
+        # transform, which passes the H2-first line through verbatim —
+        # but the nav-title rule finds no H1, so the derivation fails
+        # loudly rather than publish a guessed entry.
         with tempfile.TemporaryDirectory() as tmp:
             staging = self._stage(
-                Path(tmp), {"glossary/technical.md": "## Technical Terms\n"}
+                Path(tmp),
+                {
+                    "glossary/technical.md": (
+                        "## Technical Terms\n"
+                        "\n"
+                        "| Term | Definition | Use When | Avoid |\n"
+                        "| --- | --- | --- | --- |\n"
+                        "| Kit release | A versioned bundle of the kit's "
+                        "owned paths. | Referring to a published kit "
+                        "version. | Confusing with a repository tag. |\n"
+                    )
+                },
             )
             with self.assertRaises(docs_site.DocsSiteError) as raised:
                 docs_site.derive_reference_nav(staging)
@@ -1842,6 +2561,12 @@ class DeriveReferenceNavTest(unittest.TestCase):
                         "## Not a heading\n"
                         "```\n"
                         "# Glossary: Domain Terms\n"
+                        "\n"
+                        "| Term | Definition | Use When | Avoid |\n"
+                        "| --- | --- | --- | --- |\n"
+                        "| Kit release | A versioned bundle of the kit's "
+                        "owned paths. | Referring to a published kit "
+                        "version. | Confusing with a repository tag. |\n"
                     )
                 },
             )
@@ -1858,8 +2583,8 @@ class DeriveReferenceNavTest(unittest.TestCase):
             staging = self._stage(
                 Path(tmp),
                 {
-                    "glossary/technical.md": "# Glossary: Technical Terms\n",
-                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "glossary/technical.md": _GLOSSARY_TECHNICAL_PAGE,
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                     "adr/0002-dune-incubation-with-hsf-endorsement-trigger.md": (
                         "# ADR-0002: DUNE incubation with HSF endorsement trigger\n"
                     ),
@@ -1990,7 +2715,7 @@ class DeriveReferenceNavTest(unittest.TestCase):
                 Path(tmp),
                 {
                     "CHANGELOG.md": _CHANGELOG_PAGE,
-                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                     "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
                         "# ADR-0007: Publish the documentation site\n"
                     ),
@@ -2055,7 +2780,7 @@ class DeriveReferenceNavTest(unittest.TestCase):
                         "All notable changes to the kit are documented in this "
                         "file.\n"
                     ),
-                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                 },
             )
             nav = docs_site.derive_reference_nav(staging)
@@ -2078,7 +2803,7 @@ class DeriveReferenceNavTest(unittest.TestCase):
                 Path(tmp),
                 {
                     "CHANGELOG.md": _CHANGELOG_PAGE,
-                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                     f"openspec/changes/archive/{change}/proposal.md": "## Why\n",
                 },
             )
@@ -2115,7 +2840,7 @@ class DeriveReferenceNavTest(unittest.TestCase):
             staging = self._stage(
                 Path(tmp),
                 {
-                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                     "adr/0007-publish-zensical-docs-site-on-github-pages.md": (
                         "# ADR-0007: Publish the documentation site\n"
                     ),
@@ -2169,8 +2894,15 @@ class DeriveReferenceNavTest(unittest.TestCase):
         )
 
     def test_adds_no_front_matter_to_any_staged_file(self):
+        # The byte-identical loop needs a root the presentation
+        # transform never touches: a staged glossary page is
+        # transformed by design (design D1), so its staged shape is
+        # pinned by the composition suite, and this pass pins the
+        # derivation's no-write rule over non-glossary staged files.
         files = {
-            "glossary/domain.md": "# Glossary: Domain Terms\n",
+            "openspec/specs/store-identity/spec.md": (
+                "# Store Identity Specification\n"
+            ),
             "adr/0001-serve-experiments-via-readonly-store-references.md": (
                 "# ADR-0001: Serve experiments through read-only references\n"
             ),
@@ -2221,7 +2953,7 @@ class DeriveGeneratedNavTest(unittest.TestCase):
                 Path(tmp),
                 {
                     "CONTRIBUTING.md": "# Contributing\n",
-                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                 },
             )
             nav = docs_site.derive_generated_nav(staging)
@@ -2251,7 +2983,7 @@ class DeriveGeneratedNavTest(unittest.TestCase):
                 Path(tmp),
                 {
                     "CONTRIBUTING.md": "# Contribution Guide\n",
-                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                 },
             )
             nav = docs_site.derive_generated_nav(staging)
@@ -2267,7 +2999,7 @@ class DeriveGeneratedNavTest(unittest.TestCase):
                 {
                     "CONTRIBUTING.md": "# Contributing\n",
                     "CHANGELOG.md": _CHANGELOG_PAGE,
-                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                 },
             )
             nav = docs_site.derive_generated_nav(staging)
@@ -2299,7 +3031,7 @@ class DeriveGeneratedNavTest(unittest.TestCase):
                 {
                     "CONTRIBUTING.md": "# Contributing\n",
                     "CHANGELOG.md": _CHANGELOG_PAGE,
-                    "glossary/domain.md": "# Glossary: Domain Terms\n",
+                    "glossary/domain.md": _GLOSSARY_PAGE,
                 },
             )
             nav = docs_site.derive_generated_nav(staging)
@@ -2319,7 +3051,7 @@ class DeriveGeneratedNavTest(unittest.TestCase):
     def test_omits_contributing_when_the_file_root_page_is_absent(self):
         with tempfile.TemporaryDirectory() as tmp:
             staging = self._stage(
-                Path(tmp), {"glossary/domain.md": "# Glossary: Domain Terms\n"}
+                Path(tmp), {"glossary/domain.md": _GLOSSARY_PAGE}
             )
             nav = docs_site.derive_generated_nav(staging)
         self.assertEqual(
